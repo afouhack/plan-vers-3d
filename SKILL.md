@@ -195,7 +195,7 @@ Sans plan des abords, place-les d'après les photos et ce que dit l'utilisateur.
    "openings": [{"layers": ["013*", "018"], "prefix": "B", "fill": "auto", "sill": 0.9, "head": 2.10, "door_head": 2.15}]}],
  "zones": [{"region": [11.80, -0.5, 15.5, 11.3], "wall_material": "Brique_creme", "wall_height": 3.20,
             "frame_material": "Chassis_RAL7039", "door_material": "Chassis_RAL7039"}],
- "roofs": [{"type": "gable", "region": [-0.5, -0.5, 11.80, 11.3], "eaves": [2.60, 3.78], "ridge_height": 7.07, "overhang": 0.2},
+ "roofs": [{"type": "gable", "region": [-0.5, -0.5, 11.80, 11.3], "eaves": [2.60, 3.78], "ridge_height": 7.07, "overhang": 0.0},
            {"type": "flat", "region": [11.80, -0.5, 15.5, 11.3], "base": 2.95, "thickness": 0.25, "parapet": 0.40, "wall_material": "Brique_creme"}]}
 ```
 Avec `fill: "auto"`, une baie dont le groupe contient un arc devient une porte (hauteurs `door_sill` / `door_head`), les autres des fenêtres. Les débattements de portes, escaliers et autres traits dans les pièces sont écartés automatiquement : une vraie baie relie deux bouts de mur alignés.
