@@ -1,0 +1,2741 @@
+#!/usr/bin/env python3
+"""plan3d — plans 2D (DXF / DWG / PDF vectoriel) -> maquette 3D (GLB, OBJ, DAE, FBX, BLEND).
+
+Sous-commandes :
+  inspect  <plan.dxf|.dwg> [--out DIR] [--clip x0 y0 x1 y1] [--layers A,B]
+  pdf2dxf  <plan.pdf> --scale 100 [--page 1] [--out plan.dxf]
+  build    <config.json>
+  blender  --glb in.glb [--fbx out.fbx] [--blend out.blend] [--render out.png]
+"""
+import sys, os, json, math, argparse, fnmatch, shutil, subprocess, tempfile
+from collections import Counter, defaultdict
+
+UNIT_M = {1: 0.0254, 2: 0.3048, 4: 0.001, 5: 0.01, 6: 1.0}
+UNIT_NAMES = {"mm": 0.001, "cm": 0.01, "m": 1.0, "in": 0.0254, "ft": 0.3048}
+# Matériaux par défaut : couleur sRGB 0-255, texture ('brick', 'tile', 'roughcast' ou None), rugosité, métal, alpha.
+MATERIALS = {
+    "Murs": {"color": [142, 64, 46], "texture": "brick", "mortar": [150, 146, 138], "rough": 0.9},
+    "Brique_rouge": {"color": [142, 64, 46], "texture": "brick", "mortar": [150, 146, 138], "rough": 0.9},
+    "Brique_creme": {"color": [226, 205, 164], "texture": "brick", "mortar": [176, 172, 160], "rough": 0.9},
+    "Crepi_blanc": {"color": [236, 233, 225], "texture": "roughcast", "rough": 0.95},
+    "Joint_mortier": {"color": [170, 162, 156], "rough": 0.95},
+    "Enduit_interieur": {"color": [245, 245, 241], "rough": 0.95},
+    "Toiture": {"color": [58, 58, 64], "texture": "tile", "rough": 0.6},
+    "Toit_plat": {"color": [40, 40, 44], "rough": 0.8},
+    "Couvre_mur": {"color": [158, 153, 148], "rough": 0.6},
+    "Dalle": {"color": [115, 115, 110], "rough": 0.9},
+    "Seuils": {"color": [153, 153, 148], "rough": 0.7},
+    "Menuiseries": {"color": [97, 61, 38], "rough": 0.5},
+    "Chassis_RAL7039": {"color": [108, 105, 97], "rough": 0.4, "metal": 0.2},
+    "Chassis_blanc": {"color": [235, 235, 232], "rough": 0.4},
+    "Chassis_anthracite": {"color": [56, 60, 64], "rough": 0.4, "metal": 0.2},
+    "Portes": {"color": [92, 56, 33], "rough": 0.5},
+    "Poignees": {"color": [150, 150, 155], "rough": 0.3, "metal": 1.0},
+    "Vitrage": {"color": [150, 200, 240], "rough": 0.05, "alpha": 0.25},
+    "Vitrage_depoli": {"color": [240, 245, 250], "rough": 0.5, "alpha": 0.7},
+    "Rives": {"color": [77, 77, 84], "rough": 0.5, "metal": 0.2},
+    "Zinc": {"color": [84, 87, 94], "rough": 0.4, "metal": 0.8},
+    "Pelouse": {"color": [38, 77, 15], "rough": 0.95},
+    "Voirie": {"color": [31, 31, 31], "rough": 0.9},
+    "Paves": {"color": [140, 97, 71], "rough": 0.9},
+    "Gravier": {"color": [128, 122, 112], "rough": 0.95},
+    "Haie": {"color": [15, 41, 10], "rough": 0.8},
+    "Cloture": {"color": [5, 5, 6], "rough": 0.35, "metal": 0.8},
+    "Pierre_bleue": {"color": [140, 138, 133], "rough": 0.6},
+    "Voisins": {"color": [128, 60, 44], "texture": "brick", "mortar": [150, 146, 138], "rough": 0.9},
+    "VoisinsToit": {"color": [50, 50, 55], "texture": "tile", "rough": 0.7},
+    "Arbres": {"color": [40, 80, 30], "rough": 0.8},
+    "Tronc": {"color": [90, 64, 46], "rough": 0.9},
+}
+
+# ----------------------------------------------------------------- lecture DXF
+def dwg_to_dxf(path):
+    out = os.path.join(tempfile.mkdtemp(), os.path.splitext(os.path.basename(path))[0] + ".dxf")
+    try:
+        from ezdxf.addons import odafc
+        if odafc.is_installed():
+            odafc.convert(path, out, version="R2013")
+            return out
+    except Exception:
+        pass
+    if shutil.which("dwg2dxf"):
+        subprocess.run(["dwg2dxf", "-y", "-o", out, path], check=False, capture_output=True)
+        if os.path.exists(out):
+            return out
+    sys.exit("DWG non lisible ici (ni ODA File Converter ni LibreDWG). Demander un export DXF "
+             "(AutoCAD/BricsCAD : Enregistrer sous > DXF 2013) ou le PDF vectoriel du plan.")
+
+def read_doc(path):
+    import ezdxf
+    from ezdxf import recover
+    if path.lower().endswith(".dwg"):
+        path = dwg_to_dxf(path)
+    try:
+        doc, _ = recover.readfile(path)
+    except Exception:
+        doc = ezdxf.readfile(path)
+    return doc
+
+def guess_unit(doc, extent_span):
+    code = doc.header.get("$INSUNITS", 0)
+    if code in UNIT_M:
+        return UNIT_M[code], f"$INSUNITS={code}"
+    if extent_span > 2000: return 0.001, "devinée (mm)"
+    if extent_span > 200: return 0.01, "devinée (cm)"
+    return 1.0, "devinée (m)"
+
+def iter_entities(entities, depth=0, parent_layer=None, block=None):
+    for e in entities:
+        t = e.dxftype()
+        layer = e.dxf.get("layer", "0")
+        if layer == "0" and parent_layer:
+            layer = parent_layer
+        if t == "INSERT":
+            name = e.dxf.name
+            yield t, layer, name, e
+            if depth < 8:
+                try:
+                    subs = list(e.virtual_entities())
+                except Exception:
+                    continue
+                yield from iter_entities(subs, depth + 1, layer, block or name)
+        else:
+            yield t, layer, block, e
+
+def entity_polylines(t, e, tol):
+    from ezdxf import path as ezpath
+    try:
+        if t == "LINE":
+            s, n = e.dxf.start, e.dxf.end
+            return [([(s.x, s.y), (n.x, n.y)], False)]
+        if t == "HATCH":
+            return [([(v.x, v.y) for v in p.flattening(tol)], True) for p in ezpath.from_hatch(e)]
+        if t in ("TEXT", "MTEXT", "DIMENSION", "POINT", "ATTRIB", "ATTDEF", "VIEWPORT", "IMAGE"):
+            return []
+        p = ezpath.make_path(e)
+        pts = [(v.x, v.y) for v in p.flattening(tol)]
+        if len(pts) < 2:
+            return []
+        closed = bool(getattr(e, "closed", False) or getattr(e, "is_closed", False)
+                      or t in ("CIRCLE", "SOLID", "TRACE")
+                      or math.dist(pts[0], pts[-1]) < tol)
+        return [(pts, closed)]
+    except Exception:
+        return []
+
+def entity_text(t, e):
+    try:
+        if t == "TEXT": return e.dxf.text, e.dxf.insert
+        if t == "MTEXT": return e.plain_text(), e.dxf.insert
+    except Exception:
+        pass
+    return None
+
+def collect(path, unit=None, tol_m=0.01):
+    """Renvoie {'unit','unit_src','items':[(layer, block, pts_m, closed)], 'texts', 'blocks'}.
+    La lecture d'un gros DXF prend souvent 20–30 s : le résultat est gardé en cache (clé : chemin, taille, date, unité),
+    si bien que les reconstructions suivantes ne relisent plus le fichier."""
+    import pickle, hashlib
+    try:
+        st_ = os.stat(path)
+        key = hashlib.sha1(f"{os.path.abspath(path)}|{st_.st_size}|{st_.st_mtime_ns}|{unit}|{tol_m}|v1".encode()).hexdigest()[:16]
+        cdir = os.path.join(os.path.expanduser("~"), ".cache", "plan3d"); cf = os.path.join(cdir, key + ".pkl")
+        if os.path.exists(cf):
+            with open(cf, "rb") as f: return pickle.load(f)
+    except OSError:
+        cf = None
+    res = _collect(path, unit, tol_m)
+    if cf:
+        try:
+            os.makedirs(cdir, exist_ok=True)
+            with open(cf, "wb") as f: pickle.dump(res, f)
+        except Exception: pass
+    return res
+
+def _collect(path, unit=None, tol_m=0.01):
+    doc = read_doc(path)
+    msp = doc.modelspace()
+    raw, texts, blocks = [], [], Counter()
+    ext = doc.header.get("$EXTMAX", (0, 0, 0)), doc.header.get("$EXTMIN", (0, 0, 0))
+    span = max(abs(ext[0][0] - ext[1][0]), abs(ext[0][1] - ext[1][1]))
+    if span <= 0 or span > 1e8:
+        span = 0
+    u, src = (UNIT_NAMES[unit], "config") if unit else guess_unit(doc, span or 10000)
+    tol = tol_m / u
+    for t, layer, block, e in iter_entities(msp):
+        if t == "INSERT":
+            blocks[(e.dxf.name, layer)] += 1
+            continue
+        tx = entity_text(t, e)
+        if tx:
+            texts.append((layer, tx[0], tx[1].x * u, tx[1].y * u))
+            continue
+        for pts, closed in entity_polylines(t, e, tol):
+            raw.append((layer, block, t, [(x * u, y * u) for x, y in pts], closed))
+    return {"unit": u, "unit_src": src, "items": raw, "texts": texts, "blocks": blocks}
+
+def bbox_of(pts):
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return min(xs), min(ys), max(xs), max(ys)
+
+def clip_items(items, clip):
+    if not clip:
+        return items
+    x0, y0, x1, y1 = clip
+    out = []
+    for it in items:
+        b = bbox_of(it[3])
+        cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+        if x0 <= cx <= x1 and y0 <= cy <= y1:
+            out.append(it)
+    return out
+
+# ----------------------------------------------------------------- inspect
+def find_zones(items, gap=1.5):
+    from shapely.geometry import box
+    from shapely.ops import unary_union
+    boxes = []
+    for it in items:
+        b = bbox_of(it[3])
+        boxes.append(box(b[0] - gap, b[1] - gap, b[2] + gap, b[3] + gap))
+    if not boxes:
+        return []
+    u = unary_union(boxes)
+    geoms = list(getattr(u, "geoms", [u]))
+    zones = []
+    for g in geoms:
+        x0, y0, x1, y1 = g.bounds
+        zones.append([x0 + gap, y0 + gap, x1 - gap, y1 - gap])
+    zones.sort(key=lambda z: -(z[2] - z[0]) * (z[3] - z[1]))
+    res = []
+    for i, z in enumerate(zones):
+        n = sum(1 for it in items if z[0] - 1e-6 <= bbox_of(it[3])[0] and bbox_of(it[3])[2] <= z[2] + 1e-6
+                and z[1] - 1e-6 <= bbox_of(it[3])[1] and bbox_of(it[3])[3] <= z[3] + 1e-6)
+        res.append({"id": f"Z{i+1}", "bbox_m": [round(v, 3) for v in z],
+                    "size_m": [round(z[2] - z[0], 2), round(z[3] - z[1], 2)], "entities": n})
+    return res
+
+def draw_plan(items, png, title="", zones=None, highlight=None, max_layers_legend=40):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.collections import LineCollection
+    by_layer = defaultdict(list)
+    for layer, block, t, pts, closed in items:
+        seg = pts + [pts[0]] if closed else pts
+        by_layer[layer].append(seg)
+    cmap = plt.get_cmap("tab20")
+    fig, ax = plt.subplots(figsize=(16, 11), dpi=130)
+    for i, (layer, segs) in enumerate(sorted(by_layer.items(), key=lambda kv: -len(kv[1]))):
+        col = cmap(i % 20)
+        lw = 0.6
+        if highlight is not None:
+            if layer in highlight:
+                lw = 1.2
+            else:
+                col, lw = (0.75, 0.75, 0.75, 0.6), 0.3
+        ax.add_collection(LineCollection(segs, colors=[col], linewidths=lw,
+                                         label=f"{layer} ({len(segs)})" if i < max_layers_legend else None))
+    for z in zones or []:
+        x0, y0, x1, y1 = z["bbox_m"]
+        ax.add_patch(plt.Rectangle((x0, y0), x1 - x0, y1 - y0, fill=False, ec="red", lw=1.2, ls="--"))
+        ax.text(x0, y1, z["id"], color="red", fontsize=12, va="bottom", weight="bold")
+    ax.autoscale(); ax.set_aspect("equal"); ax.grid(alpha=0.25)
+    ax.set_title(title + "  (coordonnées en m)")
+    ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1), fontsize=7, frameon=False)
+    fig.tight_layout(); fig.savefig(png); plt.close(fig)
+
+def cmd_inspect(a):
+    data = collect(a.plan, a.unit)
+    items = data["items"]
+    clip = [float(v) for v in a.clip] if a.clip else None
+    items = clip_items(items, clip)
+    layers = {}
+    agg = defaultdict(lambda: {"types": Counter(), "length_m": 0.0, "closed": 0, "bbox": None})
+    for layer, block, t, pts, closed in items:
+        d = agg[layer]
+        d["types"][t] += 1
+        d["length_m"] += sum(math.dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1))
+        d["closed"] += int(closed)
+        b = bbox_of(pts)
+        d["bbox"] = b if d["bbox"] is None else (min(d["bbox"][0], b[0]), min(d["bbox"][1], b[1]),
+                                                   max(d["bbox"][2], b[2]), max(d["bbox"][3], b[3]))
+    for k, d in sorted(agg.items(), key=lambda kv: -kv[1]["length_m"]):
+        layers[k] = {"types": dict(d["types"]), "length_m": round(d["length_m"], 1),
+                     "closed": d["closed"], "bbox_m": [round(v, 2) for v in d["bbox"]]}
+    zones = find_zones(items) if not clip else []
+    os.makedirs(a.out, exist_ok=True)
+    png = os.path.join(a.out, "apercu_plan.png")
+    hl = set(a.layers.split(",")) if a.layers else None
+    draw_plan(items, png, os.path.basename(a.plan), zones, hl)
+    rep = {"unit_m": data["unit"], "unit_source": data["unit_src"], "layers": layers,
+           "blocks": [{"name": n, "layer": l, "count": c} for (n, l), c in data["blocks"].most_common(60)],
+           "zones": zones,
+           "texts": [{"layer": l, "text": s[:60], "xy_m": [round(x, 2), round(y, 2)]}
+                     for l, s, x, y in data["texts"]
+                     if not clip or (clip[0] <= x <= clip[2] and clip[1] <= y <= clip[3])][:150],
+           "preview": png}
+    with open(os.path.join(a.out, "inspection.json"), "w") as f:
+        json.dump(rep, f, indent=1, ensure_ascii=False)
+    print(json.dumps(rep, indent=1, ensure_ascii=False)[:12000])
+
+# ----------------------------------------------------------------- pdf -> dxf
+def cmd_pdf2dxf(a):
+    import pymupdf as fitz, ezdxf
+    pdf = fitz.open(a.pdf)
+    page = pdf[a.page - 1]
+    H = page.rect.height
+    k = 25.4 / 72.0 * a.scale  # points -> mm réels
+    doc = ezdxf.new("R2013"); doc.header["$INSUNITS"] = 4
+    msp = doc.modelspace()
+    def P(p): return (p.x * k, (H - p.y) * k)
+    def lay(name):
+        if name not in doc.layers: doc.layers.add(name)
+        return name
+    def hexcol(c): return "".join(f"{int(v*255):02X}" for v in c) if c else "NONE"
+    n = 0
+    for d in page.get_drawings():
+        w = d.get("width") or 0
+        stroke, fill = d.get("color"), d.get("fill")
+        if stroke is not None:
+            layer = lay(f"W{w * 25.4 / 72:.2f}mm_C{hexcol(stroke)}")
+        else:
+            layer = lay(f"FILL_C{hexcol(fill)}")
+        for it in d["items"]:
+            op = it[0]
+            if op == "l":
+                pts = [P(it[1]), P(it[2])]
+            elif op == "c":
+                p0, p1, p2, p3 = it[1:5]
+                pts = []
+                for i in range(9):
+                    t = i / 8; mt = 1 - t
+                    x = mt**3*p0.x + 3*mt*mt*t*p1.x + 3*mt*t*t*p2.x + t**3*p3.x
+                    y = mt**3*p0.y + 3*mt*mt*t*p1.y + 3*mt*t*t*p2.y + t**3*p3.y
+                    pts.append((x * k, (H - y) * k))
+            elif op == "re":
+                r = it[1]
+                pts = [P(r.tl), P(r.tr), P(r.br), P(r.bl), P(r.tl)]
+            elif op == "qu":
+                q = it[1]
+                pts = [P(q.ul), P(q.ur), P(q.lr), P(q.ll), P(q.ul)]
+            else:
+                continue
+            msp.add_lwpolyline(pts, dxfattribs={"layer": layer}); n += 1
+    for b in page.get_text("dict")["blocks"]:
+        for line in b.get("lines", []):
+            for sp in line["spans"]:
+                if sp["text"].strip():
+                    x, y = sp["bbox"][0], sp["bbox"][3]
+                    msp.add_text(sp["text"], dxfattribs={"layer": lay("TEXTE_PDF"), "height": sp["size"] * k * 0.8,
+                                                        "insert": (x * k, (H - y) * k)})
+    out = a.out or os.path.splitext(a.pdf)[0] + ".dxf"
+    doc.saveas(out)
+    print(json.dumps({"dxf": out, "segments": n, "page_size_mm": [page.rect.width * 25.4 / 72, H * 25.4 / 72],
+                      "scale": a.scale, "note": "calques = épaisseur de trait + couleur ; vérifier une cote connue"}))
+    if n == 0:
+        print("AUCUN VECTEUR : PDF scanné (image). Il faut le DXF/DWG ou un PDF exporté depuis le logiciel de DAO.")
+
+# ----------------------------------------------------------------- build
+def layer_match(layer, block, patterns_layers, patterns_blocks):
+    if any(fnmatch.fnmatch(layer.upper(), p.upper()) for p in patterns_layers or []):
+        return True
+    if block and any(fnmatch.fnmatch(block.upper(), p.upper()) for p in patterns_blocks or []):
+        return True
+    return False
+
+def lines_of(items):
+    from shapely.geometry import LineString
+    out = []
+    for layer, block, t, pts, closed in items:
+        seg = pts + [pts[0]] if closed and pts[0] != pts[-1] else pts
+        if len(seg) >= 2:
+            ls = LineString(seg)
+            if ls.length > 1e-4:
+                out.append(ls)
+    return out
+
+def as_polys(g):
+    from shapely.geometry import Polygon, MultiPolygon
+    if g is None or g.is_empty: return []
+    if isinstance(g, Polygon): return [g]
+    return [p for p in getattr(g, "geoms", []) if isinstance(p, Polygon) and p.area > 1e-6] + \
+           [q for p in getattr(g, "geoms", []) if isinstance(p, MultiPolygon) for q in p.geoms]
+
+def analyse_level(items, lv, origin):
+    import shapely
+    from shapely.geometry import Polygon, LineString
+    from shapely.ops import unary_union, polygonize
+    from shapely import affinity
+    maxt = lv.get("max_wall_thickness", 0.6)
+    snap = lv.get("snap", 0.005)
+    def shift(g): return affinity.translate(g, -origin[0], -origin[1])
+    wall_items = [it for it in items if layer_match(it[0], it[1], lv.get("wall_layers"), lv.get("wall_blocks"))]
+    op_cfgs = lv.get("openings", [])
+    op_items = []
+    for k, oc in enumerate(op_cfgs):
+        op_items.append([it for it in items if layer_match(it[0], it[1], oc.get("layers"), oc.get("blocks"))])
+    wl = [shift(g) for g in lines_of(wall_items)]
+    ol = [[shift(g) for g in lines_of(its)] for its in op_items]
+    arcs = [[shift(g) for g in lines_of([it for it in its if it[2] in ("ARC", "CIRCLE", "ELLIPSE")])] for its in op_items]
+    warn = []
+    if not wl:
+        warn.append("aucune géométrie sur les calques murs")
+    # zones d'ouverture : groupes connexes de chaque type
+    zones = []
+    for k, lines in enumerate(ol):
+        if not lines: continue
+        rad = lv.get("opening_cluster", 0.2)  # regroupe les traits d'une même baie (jusqu'à 2*rad d'écart)
+        blob = unary_union([l.buffer(rad) for l in lines])
+        for g in as_polys(blob):
+            mine = [l for l in lines if l.intersects(g)]
+            hull = unary_union(mine).convex_hull
+            if hull.area < 0.01:
+                hull = unary_union([l.buffer(0.03) for l in mine]).convex_hull
+            if hull.area > 0.01:
+                zones.append({"kind": k, "hull": hull, "has_arc": any(a.intersects(g) for a in arcs[k])})
+    mode = lv.get("wall_mode", "auto")
+    walls, openings, rooms, wall_pieces = None, defaultdict(list), [], []
+    if mode in ("auto", "faces") and wl:
+        merged = unary_union(wl + [l for ls in ol for l in ls])
+        if snap: merged = shapely.set_precision(merged, snap)
+        faces = [f for f in polygonize(merged) if f.area > 0.002]
+        thin, fat = [], []
+        for f in faces:
+            (thin if f.buffer(-maxt / 2).is_empty else fat).append(f)
+        # faces fermées par les SEULS traits de murs (trumeaux entre deux fenêtres proches) : toujours du mur
+        mw = unary_union(wl)
+        if snap: mw = shapely.set_precision(mw, snap)
+        wonly = [g for g in polygonize(mw) if g.area > 0.002 and g.buffer(-maxt / 2).is_empty]
+        from shapely.strtree import STRtree
+        wtree = STRtree(wonly) if wonly else None
+        def is_pier(f):
+            if wtree is None: return False
+            for j in wtree.query(f):
+                g = wonly[j]
+                if g.symmetric_difference(f).area < 0.08 * f.area: return True
+            return False
+        wall_faces = []
+        for f in thin:
+            pt = f.representative_point()
+            hit = None
+            for zi, z in enumerate(zones):
+                if z["hull"].buffer(0.02).contains(pt):
+                    hit = zi; break
+            if hit is not None and is_pier(f): hit = None
+            if hit is None: wall_faces.append(f)
+            else: openings[hit].append(f)
+        rooms = fat
+        walls = unary_union(wall_faces) if wall_faces else None
+        wall_pieces = wall_faces
+        # une vraie baie relie deux bouts de mur : au-delà de ses deux extrémités (dans l'axe), on retombe sur du mur.
+        # Les débattements de porte, marches d'escalier, etc. ne passent pas ce test et sont écartés.
+        if walls is not None:
+            from shapely.geometry import Point as _Pt
+            for zi in list(openings):
+                faces = openings[zi]
+                support = unary_union([walls] + faces).buffer(0.015)
+                keep = []
+                for f in faces:
+                    r_ = f.minimum_rotated_rectangle; cc = list(r_.exterior.coords)[:4]
+                    e1 = (cc[1][0] - cc[0][0], cc[1][1] - cc[0][1]); e2 = (cc[2][0] - cc[1][0], cc[2][1] - cc[1][1])
+                    l1, l2 = math.hypot(*e1), math.hypot(*e2)
+                    ax_, L_ = (e1, l1) if l1 >= l2 else (e2, l2)
+                    if L_ < 1e-6: continue
+                    ux_, uy_ = ax_[0] / L_, ax_[1] / L_; c_ = r_.centroid; d_ = L_ / 2 + 0.08
+                    T_ = min(l1, l2); vx_, vy_ = -uy_, ux_
+                    def hit(sg):
+                        return any(support.contains(_Pt(c_.x + sg * ux_ * d_ + vx_ * k * T_ / 4, c_.y + sg * uy_ * d_ + vy_ * k * T_ / 4))
+                                   for k in (-1, 0, 1))
+                    if hit(1) and hit(-1):
+                        keep.append(f)
+                del openings[zi]
+                # une baie par morceau connexe (une fenêtre voisine d'un escalier dessiné sur le même calque reste une fenêtre)
+                eps = max(0.002, (snap or 0) * 1.5)   # les faces sont sur la grille 'snap' : un tampon plus petit s'annule
+                for k, comp in enumerate(as_polys(unary_union([f.buffer(eps) for f in keep]))):
+                    openings[(zi, k)] = [f for f in keep if f.intersects(comp)]
+            # baie sans face exploitable (porte dont le débattement découpe tout) : trou entre deux bouts de mur alignés
+            used = {k[0] if isinstance(k, tuple) else k for k in openings}
+            for zi, z in enumerate(zones):
+                if zi in used: continue
+                near = walls.intersection(z["hull"].buffer(0.35))
+                if near.is_empty: continue
+                eps = max(0.002, (snap or 0) * 1.5)
+                gap = near.convex_hull.difference(walls.buffer(eps)).buffer(-0.01 - eps, join_style=2).buffer(0.01 + eps, join_style=2)
+                gp = max(as_polys(gap), key=lambda g: g.area, default=None)
+                if gp is None or gp.area < 0.05: continue
+                rr = gp.minimum_rotated_rectangle; cc = list(rr.exterior.coords)[:4]
+                ls_ = sorted([math.dist(cc[0], cc[1]), math.dist(cc[1], cc[2])])
+                if ls_[0] <= maxt + 0.05 and 0.4 <= ls_[1] <= 4.0 and gp.area >= 0.85 * rr.area:
+                    openings[(zi, "gap")] = [gp]
+                    walls = walls.difference(gp.buffer(eps))
+        # baies dessinées par-dessus un mur continu (pas de tableaux) : on découpe le mur avec l'emprise de la baie
+        if walls is not None:
+            used_ = {k[0] if isinstance(k, tuple) else k for k in openings}
+            for zi, z in enumerate(zones):
+                if zi in used_: continue
+                cut = walls.intersection(z["hull"])
+                if cut.area > 0.02:
+                    openings[zi] = as_polys(cut)
+                    walls = walls.difference(z["hull"])
+        if walls is None or walls.area < 0.5:
+            if mode == "faces": warn.append("peu ou pas de faces de murs fermées : essayer snap plus grand ou wall_mode=axis")
+            else: walls = None
+    if walls is None and wl:
+        mode_used = "axis"
+        t = lv.get("wall_thickness", 0.3)
+        wp = unary_union([l.buffer(t / 2, cap_style=2, join_style=2) for l in wl])
+        openings = defaultdict(list)
+        for zi, z in enumerate(zones):
+            inter = wp.intersection(z["hull"])
+            if inter.area > 0.01:
+                openings[zi] = as_polys(inter)
+        walls = wp.difference(unary_union([z["hull"] for z in zones])) if zones else wp
+    else:
+        mode_used = "faces"
+    cg = lv.get("close_gaps", 0.12)   # recolle les bouts de mur qui ne se touchent pas (mur creux en hachure, angles mal fermés)
+    if walls is not None and cg > 0:
+        ophull = unary_union([z["hull"] for z in zones]).buffer(0.02) if zones else None
+        closed = walls.buffer(cg, join_style=2).buffer(-cg, join_style=2)
+        if rooms: closed = closed.difference(unary_union(rooms).buffer(-0.01))
+        if ophull is not None: closed = closed.difference(ophull)
+        walls = unary_union([walls, closed])
+    all_parts = [walls] + [unary_union(v) for v in openings.values()] + rooms
+    fp = unary_union([g.buffer(0.002) for g in all_parts if g is not None and not g.is_empty])
+    footprint = unary_union([Polygon(p.exterior) for p in as_polys(fp) if p.area > 1.0])
+    # liste d'ouvertures
+    ops = []
+    for zkey, faces in openings.items():
+        zi = zkey[0] if isinstance(zkey, tuple) else zkey
+        reg = unary_union(faces)
+        if reg.is_empty or reg.area < 0.01: continue
+        rect = reg.minimum_rotated_rectangle
+        c = list(rect.exterior.coords)[:4]
+        e1 = (c[1][0] - c[0][0], c[1][1] - c[0][1]); e2 = (c[2][0] - c[1][0], c[2][1] - c[1][1])
+        l1, l2 = math.hypot(*e1), math.hypot(*e2)
+        axis = e1 if l1 >= l2 else e2
+        L, T = max(l1, l2), min(l1, l2)
+        ux, uy = axis[0] / (L or 1), axis[1] / (L or 1)
+        cen = rect.centroid
+        ops.append({"kind": zones[zi]["kind"], "has_arc": zones[zi]["has_arc"], "region": reg, "center": (cen.x, cen.y),
+                    "u": (ux, uy), "width": L, "depth": T})
+    ops.sort(key=lambda o: (round(-o["center"][1], 0), o["center"][0]))
+    for o in [o for o in ops if o["depth"] > maxt + 0.05]:
+        warn.append(f"baie écartée près de {tuple(round(v,1) for v in o['center'])} ({o['depth']:.2f} m de profondeur) : "
+                    "ce n'est pas un trou dans un mur (escalier, débattement…) ; vérifier analyse_plans.png")
+        ops.remove(o)
+    counters = Counter()
+    for o in ops:
+        pref = op_cfgs[o["kind"]].get("prefix", "O%d" % o["kind"])
+        counters[pref] += 1
+        o["id"] = f"{lv.get('name','N')}-{pref}{counters[pref]}"
+    # murs intérieurs : morceaux de mur qui ne touchent pas le contour extérieur
+    interior = None
+    if wall_pieces and not footprint.is_empty and lv.get("interior_white", True):
+        edge = footprint.boundary.buffer(0.03)
+        inn = [f for f in wall_pieces if not f.intersects(edge)]
+        if inn: interior = unary_union(inn).intersection(walls) if walls is not None else None
+    return {"walls": walls, "ops": ops, "rooms": rooms, "footprint": footprint, "mode": mode_used,
+            "warnings": warn, "zones": zones, "interior": interior}
+
+def zone_geom(spec):
+    """Polygone d'une zone : 'polygon' [[x,y],...] ou 'region' [x0,y0,x1,y1] (coordonnées maquette, m)."""
+    from shapely.geometry import Polygon, box
+    if spec.get("polygon"): return Polygon(spec["polygon"]).buffer(0)
+    if spec.get("region"): return box(*spec["region"])
+    return None
+
+def extrude(poly_or_multi, z0, z1):
+    import trimesh
+    res = []
+    if z1 - z0 < 1e-4: return res
+    for p in as_polys(poly_or_multi):
+        p = p.buffer(0)
+        for q in as_polys(p):
+            if q.area < 1e-5: continue
+            try:
+                m = trimesh.creation.extrude_polygon(q, z1 - z0)
+                m.apply_translation((0, 0, z0)); res.append(m)
+            except Exception:
+                pass
+    return res
+
+def profile_mesh(poly, depth, center, u, off=0.0):
+    """Extrude un profil (s le long de u, z vertical) sur 'depth' perpendiculairement au mur, centré à 'off' de l'axe."""
+    import trimesh, numpy as np
+    out = []
+    for q in as_polys(poly.buffer(0)):
+        if q.area < 1e-6: continue
+        try:
+            m = trimesh.creation.extrude_polygon(q, depth)
+        except Exception:
+            continue
+        ux, uy = u; vx, vy = -uy, ux
+        M = np.eye(4)
+        M[:3, 0] = (ux, uy, 0); M[:3, 1] = (0, 0, 1); M[:3, 2] = (vx, vy, 0)
+        M[:3, 3] = (center[0] + vx * (off - depth / 2), center[1] + vy * (off - depth / 2), 0)
+        m.apply_transform(M)
+        if m.volume < 0: m.invert()   # trimesh corrige déjà les miroirs ; garde-fou seulement
+        out.append(m)
+    return out
+
+def exterior_sign(footprint, center, u):
+    """+1 si l'extérieur est du côté +v du mur (v = u tourné de 90°), -1 du côté -v, 0 si baie intérieure."""
+    from shapely.geometry import Point
+    vx, vy = -u[1], u[0]
+    a = footprint.contains(Point(center[0] + vx * 0.6, center[1] + vy * 0.6))
+    b = footprint.contains(Point(center[0] - vx * 0.6, center[1] - vy * 0.6))
+    if a and not b: return -1
+    if b and not a: return 1
+    return 0
+
+def zone_value(zones, pt, key, default):
+    from shapely.geometry import Point
+    for z in zones:
+        g = z.get("_geom")
+        if g is not None and key in z and g.contains(Point(*pt)):
+            return z[key]
+    return default
+
+FACADE_DIR = {"avant": (0, -1), "arriere": (0, 1), "gauche": (-1, 0), "droite": (1, 0)}
+
+def level_marks(items, texts, clip):
+    """Cotes de niveau d'une façade (« +/- 2.60 », « 0.00 ») : valeur lue et altitude de la pointe du triangle sous le texte."""
+    import re
+    x0, y0, x1, y1 = clip; out = []
+    small = [it for it in items if it[2] != "HATCH"]
+    for l, t, tx, ty in texts:
+        if not (x0 <= tx <= x1 and y0 <= ty <= y1): continue
+        m = re.fullmatch(r"\s*(?:\+/-|±|\+|-)?\s*(\d{1,2}[.,]\d{2})\s*(?:m)?\s*", t)
+        if not m: continue
+        # le triangle de cote : petite forme entièrement sous le texte ; sa pointe est son point le plus bas
+        tri = []
+        for it in small:
+            b = bbox_of(it[3])
+            if b[2] - b[0] < 0.45 and b[3] - b[1] < 0.35 and tx - 0.5 <= b[0] and b[2] <= tx + 0.9 and ty - 0.5 <= b[1] and b[3] <= ty + 0.02:
+                tri.append(b[1])
+        tip = min(tri, default=None)
+        out.append({"value": float(m.group(1).replace(",", ".")), "text": t.strip(), "y": tip if tip is not None else ty - 0.12, "tip": tip is not None})
+    return out
+
+def read_facades(cfg, lv, an, origin, items_all, texts):
+    """Lit sur les façades du DXF l'allège et le linteau de chaque baie extérieure du plan.
+    Recale la façade sur le plan (décalage qui superpose le plus de bords de baies aux montants dessinés), prend le niveau 0,00
+    (cote de niveau, sinon pied des montants de porte) et mesure les montants verticaux au droit de chaque bord de baie.
+    Résultat dans o["facade"] (valeurs par défaut, sous les overrides) et dans le rapport."""
+    import numpy as np
+    from collections import Counter
+    fp = an["footprint"]; recs = []; levels_read = []
+    sheets = [sh for sh in cfg.get("sheets", []) if sh.get("view") in FACADE_DIR and sh.get("clip") and sh.get("read", True)]
+    done_views = set()
+    for k, sh in enumerate(cfg.get("sheets", [])):
+        if sh not in sheets or sh["view"] in done_views: continue
+        v = sh["view"]; dx, dy = FACADE_DIR[v]
+        side = []
+        for o in an["ops"]:
+            es = exterior_sign(fp, o["center"], o["u"])
+            if es == 0: continue
+            nx, ny = -o["u"][1] * es, o["u"][0] * es            # normale sortante (es = +1 : l'extérieur est du côté +v)
+            if nx * dx + ny * dy > 0.9: side.append(o)
+        if not side: continue
+        # abscisse de façade : à droite de l'observateur qui regarde la façade
+        rx, ry = -dy, dx
+        def fx(x, y): return (x + origin[0]) * rx + (y + origin[1]) * ry
+        its = clip_items(items_all, sh["clip"])
+        H, V = [], []
+        for it in its:
+            for a, b in zip(it[3], it[3][1:]):
+                if abs(a[1] - b[1]) < 0.005 and abs(a[0] - b[0]) > 0.02: H.append((min(a[0], b[0]), max(a[0], b[0]), a[1]))
+                elif abs(a[0] - b[0]) < 0.005 and abs(a[1] - b[1]) > 0.02: V.append((a[0], min(a[1], b[1]), max(a[1], b[1])))
+        if not V or not H: continue
+        span = sh["clip"][2] - sh["clip"][0]
+        longH = [h for h in H if h[1] - h[0] > 0.5 * span]
+        g = min(h[2] for h in (longH or H))
+        marks = level_marks(its, texts, sh["clip"])
+        zero = [m_ for m_ in marks if m_["value"] == 0.0 and m_["tip"]]
+        jamb = Counter(round(s_[1], 2) for s_ in V if s_[2] - s_[1] > 1.6 and g - 0.02 <= s_[1] <= g + 0.35)
+        # niveau 0,00 : médiane de (pointe − valeur) sur toutes les cotes, plus sûr qu'une seule cote mal posée
+        offs = sorted(m_["y"] - m_["value"] for m_ in marks if m_["tip"])
+        z0 = offs[len(offs) // 2] if len(offs) >= 2 else (zero[0]["y"] if zero else (jamb.most_common(1)[0][0] if jamb else g))
+        xs = sorted({round(s_[0], 3) for s_ in V if s_[2] - s_[1] > 0.3 and s_[1] > z0 - 0.3})
+        xa = np.array(xs)
+        # baie de façade = paire de montants symétriques autour du centre de la baie du plan, un peu plus étroite que la baie du plan
+        # (le plan donne la baie avec ses battées, la façade le tableau) : W − 0,25 … W + 0,05
+        def pairs(o):
+            W = o["width"]; out = []
+            for i_, xl in enumerate(xs):
+                d = xa[i_ + 1:] - xl
+                for j_ in np.nonzero((d >= W - 0.25) & (d <= W + 0.05))[0]:
+                    out.append((xl, xs[i_ + 1 + j_]))
+            return out
+        P_ = {o["id"]: pairs(o) for o in side}
+        def score(shift):
+            n_ = 0
+            for o in side:
+                c = fx(*o["center"]) + shift
+                n_ += any(abs((l_ + r_) / 2 - c) < 0.04 for l_, r_ in P_[o["id"]])
+            return n_
+        shifts = {round((l_ + r_) / 2 - fx(*o["center"]), 2) for o in side for l_, r_ in P_[o["id"]]}
+        if not shifts: continue
+        best = max(shifts, key=lambda sh_: (score(sh_), -abs(sh_ - np.median(list(shifts))))); sc = score(best)
+        rate = sc / len(side)
+        if os.environ.get("PLAN3D_DEBUG"): print("façade", v, "décalage", best, sc, len(side))
+        lv_rec = {"sheet": k, "name": sh.get("name"), "view": v, "match": round(rate, 2), "floor_y": round(z0, 3),
+                  "levels": [{"text": m_["text"], "value": m_["value"], "measured": round(m_["y"] - z0, 2)} for m_ in marks if m_["tip"]]}
+        levels_read.append(lv_rec)
+        if rate < 0.5:
+            an["warnings"].append(f"façade {sh.get('name')} : recalage incertain sur le plan ({sc}/{len(side)} baies retrouvées), allèges et linteaux non lus")
+            continue
+        done_views.add(v)
+        arcs = [it for it in its if it[2] == "ARC"]
+        for o in side:
+            c = fx(*o["center"]) + best
+            cand = [(l_, r_) for l_, r_ in P_[o["id"]] if abs((l_ + r_) / 2 - c) < 0.04]
+            if not cand:
+                recs.append({"id": o["id"], "view": v, "found": False}); continue
+            L, R = max(cand, key=lambda p_: p_[1] - p_[0])
+            def near(x): return sorted([s_ for s_ in V if abs(s_[0] - x) < 0.005 and s_[2] - s_[1] > 0.3 and s_[1] > z0 - 0.05], key=lambda s_: -(s_[2] - s_[1]))
+            nl, nr = near(L), near(R)
+            if not nl or not nr:
+                recs.append({"id": o["id"], "view": v, "found": False}); continue
+            el = lv.get("elevation", 0.0)
+            yb = min(nl[0][1], nr[0][1]); yt = max(nl[0][2], nr[0][2])
+            # un montant peut filer jusqu'à la baie du dessus : le linteau est le premier trait horizontal qui traverse toute la baie
+            cross = [h for h in H if h[0] <= L + 0.01 and h[1] >= R - 0.01 and yb + 0.4 < h[2] < yt - 0.05]
+            if cross and yt - yb > 2.9: yt = min(h[2] for h in cross)
+            bot = round(yb - z0 - el, 2); top = round(yt - z0 - el, 2)
+            # un arc dessiné juste au-dessus, centré sur la baie → baie cintrée
+            arch = any(abs((min(p[0] for p in a_[3]) + max(p[0] for p in a_[3])) / 2 - (L + R) / 2) < 0.1
+                       and min(p[1] for p in a_[3]) >= z0 + el + top - 0.1 and max(p[0] for p in a_[3]) - min(p[0] for p in a_[3]) > 0.6 * (R - L)
+                       for a_ in arcs)
+            f = {"sill": max(0.0, bot), "head": top}
+            if bot < 0.08: f["sill"] = 0.0
+            if arch: f["arch"] = True
+            o["facade"] = f
+            recs.append({"id": o["id"], "view": v, "found": True, "at": "@%.2f,%.2f" % o["center"], **f})
+    return {"facades": levels_read, "openings": recs}
+
+def override_for(o, overrides):
+    """Réglages d'une baie : par identifiant (« RDC-F3 ») ou par position (« @12.85,2.29 », baie la plus proche à moins de 0,6 m)."""
+    if o["id"] in overrides: return overrides[o["id"]]
+    best, bd = None, 0.6
+    for k, v in overrides.items():
+        if k.startswith("@"):
+            try: x, y = [float(t) for t in k[1:].split(",")]
+            except ValueError: continue
+            d = math.dist((x, y), o["center"])
+            if d < bd: best, bd = v, d
+    return best or {}
+
+def build_openings(lv, an, z0, H, overrides, add, zones=()):
+    """Allège, linteau (béton ou briques en soldat), arc, châssis à vantaux, vitrage, porte, poignée, seuil."""
+    from shapely.geometry import box, Point, LineString
+    from shapely.ops import unary_union
+    cfgs = lv.get("openings", [])
+    for o in an["ops"]:
+        oc = dict(cfgs[o["kind"]]); oc.update(o.get("facade", {})); oc.update(override_for(o, overrides))
+        cx, cy = o["center"]; u = o["u"]; W = o["width"]; T = o["depth"]
+        Ht = zone_value(zones, (cx, cy), "wall_height", H)
+        wmat = zone_value(zones, (cx, cy), "wall_material", lv.get("wall_material", "Murs"))
+        fmat = oc.get("frame_material") or zone_value(zones, (cx, cy), "frame_material", "Menuiseries")
+        dmat = oc.get("door_material") or zone_value(zones, (cx, cy), "door_material", "Portes")
+        if oc.get("ignore"): add(wmat, extrude(o["region"], z0, z0 + Ht)); continue
+        fill = oc.get("fill", "glass")
+        ov = dict(o.get("facade", {})); ov.update(override_for(o, overrides))
+        if fill == "auto":
+            fill = "door" if o.get("has_arc") else "glass"
+        if fill == "door" and cfgs[o["kind"]].get("fill") != "door":
+            # porte (reconnue à son arc ou imposée) dans un groupe réglé pour des fenêtres : hauteurs de porte sauf réglage explicite
+            oc["sill"] = ov.get("sill", oc.get("door_sill", 0.0)); oc["head"] = ov.get("head", oc.get("door_head", 2.15))
+        sill = oc.get("sill", 0.0 if fill == "door" else 0.9)
+        head = min(oc.get("head", 2.15), Ht)
+        o["sill"], o["head"], o["fill"] = sill, head, fill
+        es = exterior_sign(an["footprint"], (cx, cy), u)
+        if es == 0 and an.get("interior") is not None and not o.get("extra"):
+            wmat = "Enduit_interieur"; oc.setdefault("lintel", "none")
+        Hcap = oc.get("wall_top", Ht)       # hauteur réelle du mur à cet endroit (mur qui monte sous le toit)
+        arch = oc.get("arch", False) and head + W / 2 + 0.27 <= Hcap
+        if oc.get("arch") and not arch:
+            an["warnings"].append(f"{o['id']} : arc impossible sous {Hcap:.2f} m (linteau + demi-largeur + 0,27 m) : baisser 'head' ou donner 'wall_top'")
+        if arch and head + W / 2 + 0.25 > Ht - z0 + z0:   # l'arc dépasse le haut du niveau : on le découpera dans le mur sous toit
+            from shapely.geometry import Point as _Pt
+            PENDING_CUTS.append(profile_mesh(unary_union([box(-W / 2 - 0.01, z0 + head - 0.01, W / 2 + 0.01, z0 + head + 0.01),
+                                                         _Pt(0, z0 + head).buffer(W / 2 + 0.25, 48)]).intersection(
+                                                         box(-W, z0 + head, W, z0 + head + W)), T + 0.3, (cx, cy), u)[0])
+        lintel = oc.get("lintel", lv.get("lintel", "soldiers" if MATERIALS.get(wmat, {}).get("texture") == "brick" else "none"))
+        if o.get("extra"):
+            es = o.get("es", es); arch = False
+            if lintel == "soldiers" and es != 0:
+                hl = 0.215
+                add("Joint_mortier", profile_mesh(box(-W / 2 - 0.015, z0 + head, W / 2 + 0.015, z0 + head + hl), T + 0.01, (cx, cy), u))
+                nb = max(1, round((W + 0.03) / 0.075)); p = (W + 0.03) / nb
+                for i in range(nb):
+                    s0 = -W / 2 - 0.015 + i * p
+                    add(f"{wmat}_var{(i * 7 + 3) % 4 + 1}",
+                        profile_mesh(box(s0 + 0.005, z0 + head + 0.005, s0 + p - 0.005, z0 + head + hl - 0.003), T + 0.03, (cx, cy), u))
+            lintel = "done"
+        else:
+            add(wmat, extrude(o["region"], z0, z0 + sill))
+        # --- au-dessus de la baie
+        if lintel == "done":
+            pass
+        elif arch:
+            r = W / 2
+            upper = box(-W / 2, z0 + head, W / 2, z0 + max(Ht, head + 0.01)).difference(Point(0, z0 + head).buffer(r + 0.25, 48))
+            add(wmat, profile_mesh(upper, T, (cx, cy), u))
+            rin, rout, n = r - 0.015, r + 0.25, 36
+            for i in range(n):
+                a0 = math.pi * i / n + 0.004 / rin; a1 = math.pi * (i + 1) / n - 0.004 / rin
+                pts = [(rin * math.cos(t), z0 + head + rin * math.sin(t)) for t in [a0 + (a1 - a0) * k / 3 for k in range(4)]] + \
+                      [(rout * math.cos(t), z0 + head + rout * math.sin(t)) for t in [a1 - (a1 - a0) * k / 3 for k in range(4)]]
+                from shapely.geometry import Polygon as _P
+                add(f"{wmat}_var{i % 4 + 1}", profile_mesh(_P(pts), T + 0.03, (cx, cy), u))
+        elif lintel == "soldiers" and es != 0:
+            hl = 0.215
+            add(wmat, extrude(o["region"], z0 + head + hl, z0 + Ht))
+            add("Joint_mortier", profile_mesh(box(-W / 2 - 0.015, z0 + head, W / 2 + 0.015, z0 + head + hl), T + 0.01, (cx, cy), u))
+            nb = max(1, round((W + 0.03) / 0.075)); p = (W + 0.03) / nb
+            for i in range(nb):
+                s0 = -W / 2 - 0.015 + i * p
+                add(f"{wmat}_var{(i * 7 + 3) % 4 + 1}",
+                    profile_mesh(box(s0 + 0.005, z0 + head + 0.005, s0 + p - 0.005, z0 + head + hl - 0.003), T + 0.03, (cx, cy), u))
+        elif lintel == "concrete" and es != 0:
+            add(wmat, extrude(o["region"], z0 + head + 0.2, z0 + Ht))
+            add("Seuils", profile_mesh(box(-W / 2 - 0.1, z0 + head, W / 2 + 0.1, z0 + head + 0.2), T, (cx, cy), u))
+        else:
+            add(wmat, extrude(o["region"], z0 + head, z0 + Ht))
+        if fill == "none":
+            continue
+        # --- châssis
+        fw = oc.get("frame", 0.06); fd = 0.09
+        off = oc.get("setback", -es * 0.03)        # légèrement vers l'intérieur
+        zb, zt = z0 + sill, z0 + head
+        if arch:
+            outer = unary_union([box(-W / 2, zb, W / 2, zt), Point(0, zt).buffer(W / 2, 48).intersection(box(-W, zt, W, zt + W))])
+        else:
+            outer = box(-W / 2, zb, W / 2, zt)
+        if arch:
+            inner = outer.buffer(-fw, join_style=1)
+            if fill == "door" or sill == 0: inner = inner.union(box(-W / 2 + fw, zb, W / 2 - fw, zb + fw + 0.01))
+        elif fill != "door" or sill > 0:
+            inner = outer.buffer(-fw, join_style=2)
+        else:
+            inner = box(-W / 2 + fw, zb, W / 2 - fw, zt - fw)
+        rings, glass, frost, panels, handles = [outer.difference(inner)], [], [], [], []
+        ib = inner.bounds; top_leaf = min(ib[3], zt - fw) if arch else ib[3]
+        if arch:
+            fan = inner.intersection(box(-W, zt + 0.025, W, zt + W))
+            bars = unary_union([LineString([(0, zt), (3 * math.cos(math.radians(a)), zt + 3 * math.sin(math.radians(a)))]).buffer(0.0125, cap_style=2)
+                                for a in [22.5 * i for i in range(1, 8)]]).intersection(fan)
+            rings += [box(ib[0], zt - 0.025, ib[2], zt + 0.025), bars]; glass.append(fan.difference(bars))
+            top_leaf = zt - 0.025
+        tr = oc.get("transom", 0)
+        if tr and not arch:
+            rings.append(box(ib[0], top_leaf - tr - 0.025, ib[2], top_leaf - tr + 0.025))
+            glass.append(box(ib[0] + 0.04, top_leaf - tr + 0.065, ib[2] - 0.04, top_leaf - 0.04))
+            top_leaf = top_leaf - tr - 0.025
+        wi = ib[2] - ib[0]
+        # composition : g = vitrage fixe, f = dépoli, p = porte pleine (lames), d = porte vitrée ; largeurs relatives optionnelles
+        lay = oc.get("layout")
+        if lay:
+            items_ = [(x.split(":")[0], float(x.split(":")[1]) if ":" in x else 1.0) for x in lay.split()]
+        else:
+            n = oc.get("leaves") or ((1 if wi < 1.3 else 2) if fill == "door" else (1 if wi < 1.1 else (2 if wi < 2.1 else 3)))
+            kd = ("d" if oc.get("glazed_door") else "p") if fill == "door" else ("f" if fill == "frosted" else "g")
+            items_ = [(kd, 1.0)] * n
+        tot = sum(w_ for _, w_ in items_); xa = ib[0]
+        doors_ = [i for i, (k_, _) in enumerate(items_) if k_ in ("p", "d")]
+        for k, (kd, w_) in enumerate(items_):
+            xb = xa + wi * w_ / tot
+            lf = box(xa, ib[1], xb, top_leaf)
+            rings.append(lf.difference(lf.buffer(-0.04, join_style=2)))
+            inn = lf.buffer(-0.04, join_style=2)
+            if kd == "p":
+                ny = max(2, round((inn.bounds[3] - inn.bounds[1]) / 0.22)); hh = (inn.bounds[3] - inn.bounds[1]) / ny
+                panels.append(unary_union([box(inn.bounds[0], inn.bounds[1] + j * hh + 0.006, inn.bounds[2], inn.bounds[1] + (j + 1) * hh - 0.006) for j in range(ny)]))
+            elif kd == "f":
+                frost.append(inn)
+            else:
+                glass.append(inn)
+            if kd in ("p", "d"):   # poignée côté du vantail voisin (ou côté droit si porte seule)
+                right = (k == doors_[-1] and len(doors_) > 1) is False
+                hx = xb - 0.11 if right else xa + 0.08
+                if len(doors_) == 1 or k == doors_[0]:
+                    handles.append(box(hx, zb + 0.95, hx + 0.03, zb + 1.75 if oc.get("bar_handle", True) else zb + 1.1))
+            xa = xb
+        add(fmat, profile_mesh(unary_union(rings), fd, (cx, cy), u, off))
+        for g in glass: add("Vitrage", profile_mesh(g, 0.012, (cx, cy), u, off))
+        for g in frost: add("Vitrage_depoli", profile_mesh(g, 0.012, (cx, cy), u, off))
+        for g in panels:
+            add(dmat, profile_mesh(g, 0.05, (cx, cy), u, off))
+            add(dmat, profile_mesh(g.envelope, 0.04, (cx, cy), u, off))
+        for g in handles: add("Poignees", profile_mesh(g, 0.10, (cx, cy), u, off))
+        # --- seuil / appui
+        if es != 0 and oc.get("sill_stone", True):
+            # seuil de porte : du châssis au nu extérieur + 3 cm de débord, 2 cm au-dessus du sol
+            # appui de fenêtre : 5 cm d'épaisseur, 4 cm de débord, légère pente vers l'extérieur
+            dep = T / 2 - off * es + oc.get("sill_projection", 0.03 if (fill == "door" or sill == 0) else 0.04)
+            mid = es * (T / 2 + oc.get("sill_projection", 0.03 if (fill == "door" or sill == 0) else 0.04) - dep / 2)
+            if fill == "door" or sill == 0:
+                add("Seuils", profile_mesh(box(-W / 2 - 0.02, z0 - 0.02, W / 2 + 0.02, z0 + 0.02), dep, (cx, cy), u, mid))
+            else:
+                add("Seuils", profile_mesh(box(-W / 2 - 0.03, zb - 0.05, W / 2 + 0.03, zb + 0.005), dep, (cx, cy), u, mid))
+
+def hull_mesh(points):
+    import trimesh
+    return [trimesh.convex.convex_hull(points)]
+
+def seg_box(p0, p1, out, z0, z1, thick, extend=0.0):
+    """Planche verticale le long du segment p0-p1 (2D), décalée vers l'extérieur 'out'."""
+    dx, dy = p1[0] - p0[0], p1[1] - p0[1]; L = math.hypot(dx, dy) or 1
+    ux, uy = dx / L, dy / L
+    a = (p0[0] - ux * extend, p0[1] - uy * extend); b = (p1[0] + ux * extend, p1[1] + uy * extend)
+    pts = []
+    for p in (a, b):
+        for k in (0, thick):
+            for z in (z0, z1):
+                pts.append((p[0] + out[0] * k, p[1] + out[1] * k, z))
+    return hull_mesh(pts)
+
+def gutter(p0, p1, out, ztop, add, mats, r=0.075, downspouts=True, ground=0.0, back=0.0):
+    """Gouttière demi-ronde devant le bandeau + descentes d'eau pluviale aux extrémités."""
+    import trimesh, numpy as np
+    from shapely.geometry import Point, box
+    dx, dy = p1[0] - p0[0], p1[1] - p0[1]; L = math.hypot(dx, dy)
+    if L < 0.2: return
+    ux, uy = dx / L, dy / L
+    ring = Point(0, 0).buffer(r, 24).difference(Point(0, 0).buffer(r - 0.007, 24)).intersection(box(-r, -r, r, 0.0))
+    m = trimesh.creation.extrude_polygon(ring, L)
+    X = np.array([out[0], out[1], 0.0]); Y = np.array([0, 0, 1.0]); Z = np.array([ux, uy, 0.0])
+    c = (p0[0] + out[0] * r, p0[1] + out[1] * r, ztop)
+    M = np.eye(4); M[:3, 0], M[:3, 1], M[:3, 2], M[:3, 3] = X, Y, Z, c
+    m.apply_transform(M)
+    if m.volume < 0: m.invert()
+    add(mats["zinc"], [m])
+    if downspouts and ztop - ground > 0.5:
+        # 'back' = distance entre le bord de la gouttière et la façade : la descente revient contre le mur
+        inset = back + 0.25                                # en retrait de l'angle du bâtiment
+        ends = [inset, L - inset] if L > 2 * inset + 0.5 else ([L / 2] if L > 0.6 else [])
+        for t in ends[:2]:
+            gx, gy = p0[0] + ux * t + out[0] * r, p0[1] + uy * t + out[1] * r      # sous la gouttière
+            wx, wy = p0[0] + ux * t - out[0] * (back - 0.06), p0[1] + uy * t - out[1] * (back - 0.06)  # contre le mur
+            zb = ztop - r - 0.04
+            def pipe(a, b_):
+                seg = np.array(b_) - np.array(a); h = float(np.linalg.norm(seg))
+                if h < 1e-3: return
+                cyl = trimesh.creation.cylinder(radius=0.04, height=h, sections=16)
+                cyl.apply_transform(trimesh.geometry.align_vectors([0, 0, 1], seg / h))
+                cyl.apply_translation((np.array(a) + np.array(b_)) / 2); add(mats["zinc"], [cyl])
+            zk = zb - 0.10 - 0.6 * (back + r)                 # coude (col de cygne)
+            pipe((gx, gy, zb + 0.02), (gx, gy, zb - 0.10))
+            pipe((gx, gy, zb - 0.10), (wx, wy, zk))
+            pipe((wx, wy, zk), (wx, wy, ground + 0.05))
+            for zc in (zk - 0.4, (zk + ground) / 2, ground + 0.4):   # colliers
+                ring_ = trimesh.creation.cylinder(radius=0.048, height=0.025, sections=16)
+                ring_.apply_translation((wx, wy, zc)); add(mats["zinc"], [ring_])
+
+def build_roof(rf, footprint, T, add, mats=None, ground=0.0):
+    from shapely.geometry import box
+    mats = dict(mats or {"wall": "Murs", "roof": "Toiture", "trim": "Rives", "zinc": "Zinc"})
+    mats.setdefault("flat", "Toit_plat"); mats.setdefault("cap", "Couvre_mur")
+    if rf.get("wall_material"): mats["wall"] = rf["wall_material"]
+    if rf.get("roof_material"): mats["roof"] = mats["flat"] = rf["roof_material"]
+    typ = rf.get("type", "flat")
+    region = footprint
+    zg = zone_geom(rf)
+    if zg is not None:
+        region = footprint.intersection(zg) if not rf.get("exact") else zg
+    from shapely.ops import unary_union as _uu
+    region = _uu([p for p in as_polys(region) if not p.buffer(-0.15).is_empty])   # écarte les éclats de découpe
+    cl = rf.get("close", 0.08)   # bouche les encoches et fentes < 2×cl (murs creux, hachure qui ne touche pas le mur)
+    if cl > 0: region = region.buffer(cl, join_style=2).buffer(-cl, join_style=2)
+    if region.is_empty: return "région de toiture vide"
+    T = rf.get("base", T)
+    t = rf.get("thickness", 0.25)
+    trims = rf.get("trims", True)
+    hb = rf.get("bargeboard_height", 0.22); tb = rf.get("bargeboard_thickness", 0.03)
+    hf = rf.get("fascia_height", 0.18); tf = rf.get("fascia_thickness", 0.025)
+    if typ == "flat":
+        pa = rf.get("parapet", 0.4); pt = rf.get("parapet_thickness", 0.2)
+        add(mats["flat"], extrude(region.buffer(-pt * 0.5, join_style=2) if pa > 0 else region, T, T + t))
+        if pa > 0:
+            add(mats["wall"], extrude(region.difference(region.buffer(-pt, join_style=2)), rf.get("parapet_from", T + t), T + t + pa))
+            if trims:
+                cap = region.buffer(0.03, join_style=2).difference(region.buffer(-pt - 0.03, join_style=2))
+                add(mats["cap"], extrude(cap, T + t + pa, T + t + pa + 0.06))
+        return None
+    rect = region.minimum_rotated_rectangle
+    c = list(rect.exterior.coords)[:4]
+    e1 = (c[1][0] - c[0][0], c[1][1] - c[0][1]); e2 = (c[2][0] - c[1][0], c[2][1] - c[1][1])
+    l1, l2 = math.hypot(*e1), math.hypot(*e2)
+    long_is_e1 = l1 >= l2
+    if rf.get("ridge_axis", "long") == "short": long_is_e1 = not long_is_e1
+    ax = e1 if long_is_e1 else e2
+    a = (l1 if long_is_e1 else l2) / 2; b = (l2 if long_is_e1 else l1) / 2
+    ux, uy = ax[0] / (2 * a), ax[1] / (2 * a); vx, vy = -uy, ux
+    if vy < -1e-9 or (abs(vy) <= 1e-9 and vx < 0):   # v vers +y (ou +x) : eaves = [côté y min, côté y max]
+        vx, vy, ux, uy = -vx, -vy, -ux, -uy
+    cx, cy = rect.centroid.x, rect.centroid.y
+    if rf.get("flip"): vx, vy = -vx, -vy
+    o = rf.get("overhang", 0.3); og = rf.get("gable_overhang", min(o, 0.15))
+    eaves = rf.get("eaves")          # égouts de hauteurs différentes [côté -v, côté +v] (pignon uniquement)
+    if eaves and typ == "gable" and "ridge_height" in rf and "pitch" not in rf:
+        tp = (2 * rf["ridge_height"] - eaves[0] - eaves[1]) / (2 * b)
+    elif "ridge_height" in rf and not eaves:
+        tp = (rf["ridge_height"] - T) / (2 * b if typ == "shed" else b)
+    else:
+        tp = math.tan(math.radians(rf.get("pitch", 35)))
+    def W(u, v, z=None):
+        p = (cx + ux * u + vx * v, cy + uy * u + vy * v)
+        return p if z is None else (p[0], p[1], z)
+    def D(du, dv): return (ux * du + vx * dv, uy * du + vy * dv)
+    def panel(top):
+        return hull_mesh([W(*p) for p in top] + [W(p[0], p[1], p[2] - t) for p in top])
+    def rake(u, v0, z0, v1, z1, s):
+        """planche de rive sur un bord rampant (pignon), s = sens extérieur selon u"""
+        pts = []
+        for v, z in ((v0, z0), (v1, z1)):
+            for k in (0, tb):
+                for dz in (0.03, -hb):
+                    pts.append(W(u + s * k, v, z + dz))
+        add(mats["trim"], hull_mesh(pts))
+    def eave(u0, v0, u1, v1, out, z, gut=True, spouts=True):
+        """bandeau (plaque derrière la gouttière) + gouttière le long d'un égout"""
+        p0, p1 = W(u0, v0), W(u1, v1)
+        add(mats["trim"], seg_box(p0, p1, out, z - hf, z + 0.01, tf))
+        if gut:
+            off = (p0[0] + out[0] * tf, p0[1] + out[1] * tf), (p1[0] + out[0] * tf, p1[1] + out[1] * tf)
+            gutter(off[0], off[1], out, z - 0.04, add, mats, downspouts=spouts and rf.get("downspouts", True), ground=ground, back=o + tf)
+    gut = rf.get("gutters", True)
+    if rf.get("fit", "footprint") == "footprint" and typ in ("gable", "hip", "shed"):
+        return roof_on_footprint(rf, typ, region, T, t, tp, eaves, (cx, cy), (ux, uy), (vx, vy), a, b, o,
+                                 mats, add, trims, gut, ground, rake_dims=(tb, hb), fascia_dims=(tf, hf),
+                                 walls_region=rf.get("_walls_region"))
+    if typ == "gable":
+        e1, e2 = eaves if eaves else (T, T)
+        off = (e2 - e1) / (2 * tp)                    # faîtage décalé si les égouts diffèrent
+        zr = (e1 + e2) / 2 + b * tp
+        A = a + og; B = b + o
+        ze = {-1: e1 - o * tp, 1: e2 - o * tp}
+        add(mats["roof"], panel([(-A, -B, ze[-1]), (A, -B, ze[-1]), (A, off, zr), (-A, off, zr)]))
+        add(mats["roof"], panel([(-A, off, zr), (A, off, zr), (A, B, ze[1]), (-A, B, ze[1])]))
+        add(mats["wall"], hull_mesh([W(su * a, sv * b, T) for su in (1, -1) for sv in (1, -1)] +
+                                    [W(su * a, -b, max(T, e1 - t)) for su in (1, -1)] + [W(su * a, b, max(T, e2 - t)) for su in (1, -1)] +
+                                    [W(su * a, off, zr - t) for su in (1, -1)]))
+        if trims:
+            for su in (1, -1):
+                for sv in (1, -1):
+                    rake(su * A, sv * B, ze[sv], off, zr, su)
+            for sv in (1, -1):
+                eave(-A - tb, sv * B, A + tb, sv * B, D(0, sv), ze[sv], gut)
+            add(mats["roof"], hull_mesh([W(su * (A + tb), off, zr + dz) for su in (1, -1) for dz in (0.0, 0.07)] +
+                                        [W(su * (A + tb), off + sv * 0.13, zr - 0.06) for su in (1, -1) for sv in (1, -1)]))
+    elif typ == "hip":
+        zr = T + b * tp; ze = T - o * tp; A, B = a + o, b + o; r = max(a - b, 0)
+        for s in (1, -1):
+            add(mats["roof"], panel([(-A, s * B, ze), (A, s * B, ze), (r, 0, zr), (-r, 0, zr)]))
+            add(mats["roof"], panel([(s * A, -B, ze), (s * A, B, ze), (s * r, 0, zr)]))
+        add(mats["wall"], hull_mesh([W(su * a, sv * b, T) for su in (1, -1) for sv in (1, -1)] +
+                                    [W(su * r, 0, zr - t) for su in (1, -1)]))
+        if trims:
+            for s in (1, -1):
+                eave(-A, s * B, A, s * B, D(0, s), ze, gut)
+                eave(s * A, -B, s * A, B, D(s, 0), ze, gut, spouts=False)
+    elif typ == "shed":
+        A = a + og; B = b + o; zl = T - o * tp; zh = T + (2 * b + o) * tp
+        add(mats["roof"], panel([(-A, -B, zl), (A, -B, zl), (A, B, zh), (-A, B, zh)]))
+        add(mats["wall"], hull_mesh([W(su * a, sv * b, T) for su in (1, -1) for sv in (1, -1)] +
+                                    [W(su * a, b, T + 2 * b * tp - t) for su in (1, -1)]))
+        if trims:
+            for su in (1, -1):
+                rake(su * A, -B, zl, B, zh, su)
+            eave(-A - tb, -B, A + tb, -B, D(0, -1), zl, gut)
+            eave(-A - tb, B, A + tb, B, D(0, 1), zh, False)
+    else:
+        return f"type de toiture inconnu : {typ}"
+    return None
+
+def roof_on_footprint(rf, typ, region, T, t, tp, eaves, c, u, v, a, b, o, mats, add, trims, gut, ground,
+                      rake_dims, fascia_dims, walls_region=None):
+    """Toit posé sur l'emprise réelle (maison en L, décrochements) : plans de toiture, murs montés jusque sous le toit,
+    couverture débordante, planches de rive sur les rampants, bandeau + gouttière sur les égouts, faîtière."""
+    import trimesh, numpy as np
+    from trimesh import boolean as TB
+    from shapely.geometry import LineString, Polygon
+    from shapely.geometry.polygon import orient
+    cx, cy = c; ux, uy = u; vx, vy = v
+    planes = []   # z = A + gx*x + gy*y
+    def plane(z0, sx, sy, k):   # z = z0 + tp*((p-c)·s + k)
+        planes.append((z0 + tp * (k - cx * sx - cy * sy), tp * sx, tp * sy))
+    if typ == "gable":
+        e1, e2 = eaves if eaves else (T, T)
+        plane(e1, vx, vy, b); plane(e2, -vx, -vy, b)
+        off = (e2 - e1) / (2 * tp); zr = (e1 + e2) / 2 + b * tp
+    elif typ == "hip":
+        for sx, sy, k in ((vx, vy, b), (-vx, -vy, b), (ux, uy, a), (-ux, -uy, a)): plane(T, sx, sy, k)
+        off = 0.0; zr = T + b * tp
+    else:  # shed : bas côté -v
+        plane(T, vx, vy, b); off = None; zr = T + 2 * b * tp
+    def zroof(x, y): return min(A + gx * x + gy * y for A, gx, gy in planes)
+    x0, y0, x1, y1 = region.bounds; pad = o + 3
+    zlo = min(A + gx * x + gy * y for A, gx, gy in planes for x in (x0 - pad, x1 + pad) for y in (y0 - pad, y1 + pad)) - 2
+    def under(mesh, dz=0.0):
+        for A, gx, gy in planes:
+            n = np.array([gx, gy, -1.0]); n /= np.linalg.norm(n)
+            mesh = mesh.slice_plane([0, 0, A + dz], n, cap=True)
+            if mesh is None or len(mesh.faces) == 0: return None
+        return mesh
+    def prism(poly, z0, z1):
+        ms = extrude(poly, z0, z1)
+        return trimesh.util.concatenate(ms) if ms else None
+    og = rf.get("gable_overhang", min(o, 0.15))
+    def sweep(P, vec):   # somme de Minkowski de P avec le segment [-vec, +vec]
+        from shapely.affinity import translate
+        from shapely.ops import unary_union as uu
+        if abs(vec[0]) + abs(vec[1]) < 1e-6: return P
+        parts = [P, translate(P, *vec), translate(P, -vec[0], -vec[1])]
+        for poly in as_polys(P):
+            cs = list(poly.exterior.coords)
+            for q0, q1 in zip(cs[:-1], cs[1:]):
+                parts.append(Polygon([(q0[0] - vec[0], q0[1] - vec[1]), (q1[0] - vec[0], q1[1] - vec[1]),
+                                      (q1[0] + vec[0], q1[1] + vec[1]), (q0[0] + vec[0], q0[1] + vec[1])]).convex_hull)
+        return uu(parts)
+    # égouts : débord 'overhang' perpendiculaire au faîtage ; pignons : débord 'gable_overhang' dans l'axe du faîtage
+    rp = sweep(sweep(region, (vx * o, vy * o)), (ux * og, uy * og)) if typ == "gable" else \
+        (region.buffer(o, join_style=2) if o > 0 else region)
+    if rf.get("_clip") is not None and not rf["_clip"].is_empty:   # pas de débord au-dessus d'un volume voisin (annexe)
+        rp = rp.difference(rf["_clip"].difference(region))
+    rp = rp.simplify(0.005, preserve_topology=True)   # fusionne les bords alignés : une gouttière par égout continu
+    # couverture = (emprise débordante sous le toit) - (volume sous la sous-face)
+    # volumes convexes (boîte découpée par les plans) puis booléens : tous les solides restent fermés et réutilisables
+    pad2 = pad + 2
+    boxb = [[x0 - pad2, y0 - pad2, zlo - 1], [x1 + pad2, y1 + pad2, zr + 2]]
+    env_top = under(trimesh.creation.box(bounds=boxb))
+    env_sub = under(trimesh.creation.box(bounds=boxb), -t)
+    P_ = prism(rp, zlo, zr + 1)
+    if env_top is None or env_sub is None or P_ is None: return "toiture : géométrie vide"
+    try:
+        skin = TB.difference([TB.intersection([P_, env_top], engine="manifold"), env_sub], engine="manifold")
+        add(mats["roof"], [skin])
+    except Exception as e:
+        return f"toiture : booléen impossible ({e})"
+    # murs montés jusque sous le toit (pignons, façade plus haute d'un décrochement)
+    wr = walls_region if walls_region is not None else region.difference(region.buffer(-0.3, join_style=2))
+    wr = wr.intersection(region.buffer(0.01, join_style=2))
+    Pw = prism(wr, T, zr + 1) if not wr.is_empty else None
+    if Pw is not None:
+        try: add(mats["wall"], [TB.intersection([Pw, env_sub], engine="manifold")])
+        except Exception as e: return f"murs sous toiture : booléen impossible ({e})"
+    if not trims: return None
+    tb, hb = rake_dims; tf, hf = fascia_dims
+    for poly in as_polys(rp):
+        ring = list(orient(poly, 1.0).exterior.coords)
+        for p0, p1 in zip(ring[:-1], ring[1:]):
+            dx, dy = p1[0] - p0[0], p1[1] - p0[1]; L = math.hypot(dx, dy)
+            if L < 0.05: continue
+            out = (dy / L, -dx / L)
+            z0_, z1_ = zroof(*p0), zroof(*p1)
+            zm = zroof((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)
+            if abs(z0_ - z1_) < 0.01 and abs(zm - z0_) < 0.01:      # égout horizontal
+                add(mats["trim"], seg_box(p0, p1, out, z0_ - hf, z0_ + 0.01, tf))
+                if gut and z0_ < zr - 1.0:
+                    q0 = (p0[0] + out[0] * tf, p0[1] + out[1] * tf); q1 = (p1[0] + out[0] * tf, p1[1] + out[1] * tf)
+                    gutter(q0, q1, out, z0_ - 0.04, add, mats, downspouts=rf.get("downspouts", True), ground=ground, back=o + tf)
+            else:                                                   # rampant : planche de rive qui suit le profil
+                n = max(2, int(L / 0.25))
+                pts = [(p0[0] + dx * k / n, p0[1] + dy * k / n) for k in range(n + 1)]
+                for qa, qb in zip(pts[:-1], pts[1:]):
+                    hp = []
+                    for q in (qa, qb):
+                        zq = zroof(*q)
+                        for kk in (0, tb):
+                            for dz in (0.03, -hb):
+                                hp.append((q[0] + out[0] * kk, q[1] + out[1] * kk, zq + dz))
+                    add(mats["trim"], hull_mesh(hp))
+    if typ == "gable":   # faîtière
+        rl = LineString([(cx + vx * off - ux * 100, cy + vy * off - uy * 100), (cx + vx * off + ux * 100, cy + vy * off + uy * 100)])
+        for seg in [g for g in getattr(rl.intersection(rp), "geoms", [rl.intersection(rp)]) if g.length > 0.1]:
+            (sa, sb) = seg.coords[0], seg.coords[-1]
+            hp = [(q[0] + vx * dv, q[1] + vy * dv, zr + dz) for q in (sa, sb) for dv, dz in ((0, 0.07), (0.13, -0.06), (-0.13, -0.06))]
+            add(mats["roof"], hull_mesh(hp))
+    return None
+
+def site_polys(items, origin, min_area=2.0):
+    from shapely.ops import unary_union, polygonize
+    from shapely.geometry import Polygon
+    from shapely import affinity
+    ls = [affinity.translate(g, -origin[0], -origin[1]) for g in lines_of(items)]
+    if not ls: return []
+    faces = [f for f in polygonize(unary_union(ls)) if f.area > 0.05]
+    u = unary_union(faces)
+    return [Polygon(p.exterior) for p in as_polys(u) if p.area >= min_area]
+
+def site_lines(items, origin):
+    from shapely import affinity
+    return [affinity.translate(g, -origin[0], -origin[1]) for g in lines_of(items)]
+
+GROUND_KINDS = {"pavage": "Paves", "allee": "Paves", "terrasse": "Paves", "voirie": "Voirie", "parking": "Voirie",
+                "gravier": "Gravier", "pelouse": "Pelouse"}
+GROUND_ORDER = ["pavage", "allee", "terrasse", "voirie", "parking", "gravier", "pelouse"]
+
+def build_site(site, get_items, origin, house_fp, add, report):
+    """Abords : sol en zones jointives sans recouvrement, voisins (volumes + toits), murets, piliers,
+    portail, garde-corps, haies, clôtures, arbres, buissons."""
+    import trimesh
+    from shapely.geometry import Polygon, LineString, Point, box
+    from shapely.ops import unary_union
+    src = site.get("source"); items = []
+    if src:
+        items = clip_items(get_items(src, site.get("units")), site.get("clip"))
+    ground = defaultdict(list)          # kind -> [(polygon, material)]
+    holes = [house_fp.buffer(0.08, join_style=2)]
+    extent = [house_fp]
+    for f in site.get("features", []):
+        kind = f.get("kind")
+        its = [it for it in items if layer_match(it[0], it[1], f.get("layers"), f.get("blocks"))] if f.get("layers") or f.get("blocks") else []
+        polys = [Polygon(p) for p in f.get("polygons", [])] + ([Polygon(f["polygon"])] if f.get("polygon") else [])
+        lines = [LineString(l) for l in f.get("lines", [])] + ([LineString(f["line"])] if f.get("line") else [])
+        if kind in ("voisin", "batiment"):
+            polys += site_polys(its, origin, f.get("min_area", 4.0))
+            for P in polys:
+                h = f.get("height", 6.0); extent.append(P); holes.append(P.buffer(0.05, join_style=2))
+                wm = f.get("wall_material", "Voisins")
+                add(wm, extrude(P, -0.05, h))
+                if f.get("roof"):
+                    rf = dict(f["roof"]); rf.setdefault("trims", f.get("trims", False))
+                    build_roof(rf, P, h, add, {"wall": wm, "roof": rf.get("roof_material", "VoisinsToit"), "trim": "Rives", "zinc": "Zinc"})
+        elif kind in GROUND_KINDS:
+            polys += site_polys(its, origin, f.get("min_area", 0.5))
+            for P in polys:
+                ground[kind].append((P, f.get("material", GROUND_KINDS[kind]))); extent.append(P)
+        elif kind in ("haie", "cloture", "muret", "garde_corps", "portail"):
+            lines += site_lines(its, origin)
+            dw = {"haie": 0.7, "cloture": 0.05, "muret": 0.2, "garde_corps": 0.03, "portail": 0.04}[kind]
+            dh = {"haie": 1.6, "cloture": 1.2, "muret": 0.65, "garde_corps": 0.6, "portail": 1.6}[kind]
+            w = f.get("width", dw); h = f.get("height", dh); z0 = f.get("z", 0.0)
+            mat = f.get("material", {"haie": "Haie", "cloture": "Cloture", "muret": site.get("wall_material", "Murs"), "garde_corps": "Cloture", "portail": "Cloture"}[kind])
+            for l in lines:
+                extent.append(l.buffer(w))
+                if kind in ("haie", "muret", "cloture"):
+                    add(mat, extrude(l.buffer(w / 2, cap_style=2, join_style=2), z0, z0 + h))
+                if kind == "muret" and f.get("cap", True):
+                    add(f.get("cap_material", "Pierre_bleue"), extrude(l.buffer(w / 2 + 0.03, cap_style=2, join_style=2), z0 + h, z0 + h + 0.05))
+                rail = f.get("railing", 0) if kind == "muret" else (h if kind in ("garde_corps", "portail") else 0)
+                if rail:
+                    zb = z0 + (h + 0.05 if kind == "muret" else 0.05)
+                    zt = zb + (rail if kind == "muret" else h - 0.05)
+                    sp = f.get("bar_spacing", 0.12); L = l.length; nb = max(2, int(L / sp))
+                    for k in range(nb + 1):
+                        p = l.interpolate(k / nb, normalized=True)
+                        add(mat, extrude(Point(p.x, p.y).buffer(0.012, 6), zb, zt))
+                    add(mat, extrude(l.buffer(0.02, cap_style=2), zt - 0.04, zt))
+                    add(mat, extrude(l.buffer(0.02, cap_style=2), zb, zb + 0.04))
+        elif kind == "pilier":
+            sz = f.get("size", 0.4); h = f.get("height", 0.85)
+            for x, y in f.get("points", []):
+                add(f.get("material", site.get("wall_material", "Murs")), extrude(box(x - sz / 2, y - sz / 2, x + sz / 2, y + sz / 2), 0, h))
+                add(f.get("cap_material", "Pierre_bleue"), extrude(box(x - sz / 2 - 0.04, y - sz / 2 - 0.04, x + sz / 2 + 0.04, y + sz / 2 + 0.04), h, h + 0.08))
+        elif kind == "arbre":
+            for x, y in f.get("points", []):
+                h = f.get("height", 7.0); cr = f.get("crown", 4.0)
+                tr = trimesh.creation.cylinder(radius=0.15, height=h - cr * 0.7, sections=10)
+                tr.apply_translation((x, y, (h - cr * 0.7) / 2)); add("Tronc", [tr])
+                cw = trimesh.creation.icosphere(subdivisions=2, radius=cr / 2)
+                cw.apply_scale((1, 1, 1.15)); cw.apply_translation((x, y, h - cr / 2)); add("Arbres", [cw])
+        elif kind == "buisson":
+            for x, y in f.get("points", []):
+                r = f.get("radius", 0.6)
+                b = trimesh.creation.icosphere(subdivisions=1, radius=r); b.apply_scale((1, 1, 0.8)); b.apply_translation((x, y, r * 0.6))
+                add("Haie", [b])
+    # sol : zones jointives par priorité, aucune ne recouvre l'autre (évite l'herbe 3D de Lumion qui perce les pavés)
+    g = site.get("ground", {"margin": 15})
+    if g is not None:
+        x0, y0, x1, y1 = unary_union(extent).bounds; m = g.get("margin", 15)
+        ZT, ZB = g.get("z", -0.005), -0.4
+        taken = unary_union(holes)
+        for kind in GROUND_ORDER:
+            for P, mat in ground.get(kind, []):
+                piece = P.difference(taken); taken = taken.union(P)
+                add(mat, extrude(piece, ZB, ZT))
+        add(g.get("material", "Pelouse"), extrude(box(x0 - m, y0 - m, x1 + m, y1 + m).difference(taken), ZB, ZT))
+    report["site_features"] = len(site.get("features", []))
+
+def draw_analysis(levels_out, png):
+    """Lecture du plan à faire valider avant de monter quoi que ce soit : murs extérieurs / intérieurs (blancs),
+    baies extérieures / intérieures, baies écartées, avec la clé de position « @x,y » de chaque baie pour les overrides."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Polygon as MP, Patch
+    n = len(levels_out)
+    fig, axes = plt.subplots(1, n, figsize=(11 * n, 10.5), dpi=120, squeeze=False)
+    C = {"ext": "#8a4b2a", "int": "#d9d9d9", "room": "#fdf6dc", "bext": "#2b7bd6", "bint": "#2aa876", "arc": "#8e44ad"}
+    def poly(ax, p, fc, ec="#222", lw=0.4):
+        ax.add_patch(MP(list(p.exterior.coords), closed=True, fc=fc, ec=ec, lw=lw))
+        for h in p.interiors: ax.add_patch(MP(list(h.coords), closed=True, fc=C["room"], ec=ec, lw=lw))
+    for ax, (name, an) in zip(axes[0], levels_out):
+        fp = an["footprint"]
+        for p in as_polys(fp): ax.add_patch(MP(list(p.exterior.coords), closed=True, fc=C["room"], ec="#999", lw=0.5))
+        inner = an.get("interior")
+        ext_w = an["walls"].difference(inner) if (an["walls"] is not None and inner is not None and not inner.is_empty) else an["walls"]
+        for p in as_polys(ext_w): poly(ax, p, C["ext"])
+        for p in as_polys(inner): poly(ax, p, C["int"], "#777")
+        for o in an["ops"]:
+            ext = exterior_sign(fp, o["center"], o["u"]) != 0
+            col = C["bext"] if ext else C["bint"]
+            for p in as_polys(o["region"]): poly(ax, p, col, "k")
+            ax.annotate(f"{o['id'].split('-')[-1]}  {o['width']:.2f}\n@{o['center'][0]:.2f},{o['center'][1]:.2f}", o["center"],
+                        fontsize=6, ha="center", va="center", color="white", weight="bold",
+                        bbox=dict(boxstyle="round,pad=0.15", fc=col, ec="none", alpha=0.9))
+        for w in an.get("warnings", []):
+            import re
+            m = re.search(r"\(([-\d.]+), ([-\d.]+)\)", w)
+            if m:
+                x, y = float(m.group(1)), float(m.group(2))
+                ax.plot([x], [y], "x", color="#e67e22", ms=14, mew=3)
+                ax.annotate("écartée ?", (x, y), xytext=(8, 8), textcoords="offset points", color="#e67e22", fontsize=8, weight="bold")
+        ax.autoscale(); ax.set_aspect("equal"); ax.grid(alpha=0.25)
+        ax.set_title(f"{name} — lecture du plan à valider (mode {an['mode']})", fontsize=12)
+        ax.legend(handles=[Patch(fc=C["ext"], label="mur extérieur"), Patch(fc=C["int"], ec="#777", label="mur intérieur ou doublage (blanc)"),
+                           Patch(fc=C["bext"], label="baie extérieure"), Patch(fc=C["bint"], label="baie intérieure"),
+                           Patch(fc="#e67e22", label="baie écartée (à vérifier)")],
+                  loc="upper center", bbox_to_anchor=(0.5, -0.04), ncol=3, fontsize=9, frameon=False)
+    fig.tight_layout(); fig.savefig(png); plt.close(fig)
+
+# Teintes RAL courantes en menuiserie, zinc et bardage (sRGB approché) : "ral": "7016" dans un matériau.
+RAL = {"1013": (234, 230, 202), "1015": (230, 214, 144), "3004": (117, 21, 30), "3005": (94, 33, 41), "5011": (35, 40, 51),
+       "6005": (47, 69, 56), "6009": (49, 55, 43), "7001": (138, 149, 151), "7012": (78, 87, 84), "7015": (67, 71, 80),
+       "7016": (41, 49, 51), "7021": (35, 40, 43), "7022": (51, 47, 44), "7024": (71, 74, 81), "7030": (139, 140, 122),
+       "7035": (215, 215, 215), "7037": (125, 127, 125), "7039": (108, 105, 96), "7040": (157, 161, 170), "7047": (208, 208, 208),
+       "8003": (128, 64, 38), "8011": (91, 58, 41), "8014": (56, 44, 30), "8017": (69, 50, 46), "8019": (61, 54, 53),
+       "8022": (26, 23, 24), "9001": (250, 244, 227), "9002": (231, 235, 218), "9005": (10, 10, 13), "9006": (165, 165, 165),
+       "9007": (143, 143, 140), "9010": (255, 255, 255), "9016": (246, 246, 246), "9017": (30, 30, 30)}
+
+def material_def(name, user):
+    import re, random
+    def norm(v):
+        if isinstance(v, (list, tuple)):
+            v = {"color": list(v[:3]), "alpha": v[3] if len(v) > 3 else 1.0}
+            if max(v["color"]) <= 1.0: v["color"] = [c * 255 for c in v["color"]]
+        v = dict(v)
+        r = str(v.get("ral", "")).upper().replace("RAL", "").strip()
+        if r in RAL: v["color"] = list(RAL[r])
+        elif r: print(f"RAL {r} inconnu pour {name} : donner 'color' [r, g, b]")
+        return v
+    if name in user or name in MATERIALS:
+        d = dict(MATERIALS.get(name, {})); d.update(norm(user.get(name, {})))
+        return d or {"color": [200, 200, 200]}
+    m = re.match(r"(.+)_var(\d+)$", name)
+    if m:  # variantes de briques individuelles : couleur légèrement différente, sans texture
+        d = material_def(m.group(1), user); rnd = random.Random(int(m.group(2)) * 7919)
+        f = 1 + rnd.uniform(-0.12, 0.10)
+        return {"color": [min(255, max(0, c * f + rnd.uniform(-6, 6))) for c in d.get("color", [160, 80, 60])], "rough": 0.9}
+    return {"color": [200, 200, 200], "rough": 0.8}
+
+def make_texture(d, path, seed=3):
+    import random, numpy as np
+    from PIL import Image, ImageDraw, ImageFilter
+    rnd = random.Random(seed); rng = np.random.default_rng(seed)
+    base = [int(c) for c in d["color"]]
+    if d.get("texture") == "brick":     # 720 x 480 px = 0,90 x 0,60 m : briques 21 x 6,5 cm, joints 1 cm
+        W, H = 720, 480; im = Image.new("RGB", (W, H), tuple(int(c) for c in d.get("mortar", [150, 146, 138])))
+        dr = ImageDraw.Draw(im)
+        for r in range(8):
+            off = (r % 2) * 90; y0 = r * 60
+            for k in range(-1, 6):
+                x0 = k * 180 + off; j = rnd.randint(-14, 14)
+                col = tuple(max(0, min(255, b + j + rnd.randint(-5, 5))) for b in base)
+                dr.rectangle([x0 + 3, y0 + 3, x0 + 176, y0 + 56], fill=col)
+        im = im.filter(ImageFilter.GaussianBlur(0.6))
+    elif d.get("texture") == "tile":    # 704 x 960 px = 0,88 x 1,20 m
+        W, H = 704, 960; im = Image.new("RGB", (W, H), (18, 18, 20)); dr = ImageDraw.Draw(im)
+        for r in range(4):
+            off = (r % 2) * 88; y0 = r * 240
+            for k in range(-1, 5):
+                x0 = k * 176 + off; j = rnd.randint(-10, 10)
+                dr.rounded_rectangle([x0 + 3, y0 + 4, x0 + 172, y0 + 236], radius=8, fill=tuple(max(0, min(255, b + j)) for b in base))
+        im = im.filter(ImageFilter.GaussianBlur(0.8))
+    else:                               # crépi / enduit
+        W, H = 512, 512; im = Image.new("RGB", (W, H), tuple(base))
+    px = np.clip(np.array(im).astype(int) + rng.integers(-6, 7, (im.size[1], im.size[0], 3)), 0, 255).astype("uint8")
+    Image.fromarray(px).save(path)
+    return Image.open(path)
+
+TEX_SCALE = {"brick": (0.9, 0.6), "tile": (0.88, 1.2), "roughcast": (1.0, 1.0)}
+
+def build_scene(meshes, user_mats, out_dir):
+    """Une géométrie par (groupe, matériau), textures briques / tuiles avec UV en coordonnées monde, puis Z-up -> Y-up."""
+    import trimesh, numpy as np
+    scene = trimesh.Scene()
+    Yup = np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0], [0, 0, 0, 1]], dtype=float)
+    texdir = os.path.join(out_dir, "textures"); texcache = {}
+    def lin(c): return [round((x / 255) ** 2.2, 4) for x in c[:3]]
+    for (grp, mat), ms in meshes.items():
+        if not ms: continue
+        m = trimesh.util.concatenate(ms)
+        d = material_def(mat, user_mats)
+        tex = d.get("texture"); alpha = d.get("alpha", 1.0)
+        kw = dict(name=mat, roughnessFactor=d.get("rough", 0.8), metallicFactor=d.get("metal", 0.0), doubleSided=True)
+        v = m.vertices[m.faces].reshape(-1, 3); f = np.arange(len(v)).reshape(-1, 3)
+        n = np.repeat(m.face_normals, 3, axis=0)
+        if d.get("texture_file"):        # texture de l'utilisateur (photo, texture Lumion/Poliigon exportée…)
+            tex = "file"
+        if tex:
+            if mat not in texcache:
+                os.makedirs(texdir, exist_ok=True)
+                if tex == "file":
+                    from PIL import Image
+                    src = d["texture_file"]
+                    im = Image.open(src).convert("RGB"); im.thumbnail((2048, 2048))
+                    p_ = os.path.join(texdir, f"{mat}.jpg"); im.save(p_, quality=92)
+                    texcache[mat] = Image.open(p_)
+                else:
+                    texcache[mat] = make_texture(d, os.path.join(texdir, f"{mat}.png"), seed=len(texcache) + 3)
+            kw["baseColorTexture"] = texcache[mat]; kw["baseColorFactor"] = [1.0, 1.0, 1.0, 1.0]
+            # u : horizontale dans le plan de la face ; w : ligne de plus grande pente (z pour un mur)
+            tx, ty = -n[:, 1], n[:, 0]; ln = np.hypot(tx, ty); hor = ln < 0.2
+            tx = np.where(hor, 1, tx / np.where(ln == 0, 1, ln)); ty = np.where(hor, 0, ty / np.where(ln == 0, 1, ln))
+            uu = v[:, 0] * tx + v[:, 1] * ty
+            g = np.column_stack([-n[:, 2] * n[:, 0], -n[:, 2] * n[:, 1], 1 - n[:, 2] ** 2])
+            gl = np.linalg.norm(g, axis=1); g = g / np.where(gl < 1e-6, 1, gl)[:, None]
+            ww = np.where(hor, v[:, 1], (v * g).sum(axis=1))
+            sx, sy = d.get("texture_size") or TEX_SCALE.get(tex, (1, 1))   # taille réelle couverte par l'image (m)
+            uv = np.column_stack([uu / sx, ww / sy])
+        else:
+            kw["baseColorFactor"] = lin(d.get("color", [200, 200, 200])) + [alpha]
+            uv = np.zeros((len(v), 2))
+        if alpha < 1: kw["alphaMode"] = "BLEND"
+        vis = trimesh.visual.TextureVisuals(uv=uv, material=trimesh.visual.material.PBRMaterial(**kw))
+        mm = trimesh.Trimesh(v, f, vertex_normals=n, process=False, visual=vis)
+        mm.apply_transform(Yup)
+        scene.add_geometry(mm, geom_name=f"{grp}_{mat}", node_name=f"{grp}_{mat}")
+    return scene
+
+PHASES = ["plan", "murs", "toit", "abords", "final"]
+
+def render_sheets(cfg, get_items, out_dir, analyses=None, origin=None, texts_cache=None):
+    """Planches 2D tirées du DXF (plans, façades, coupes), sans marge : 1 px = clip/largeur, pour situer un clic exactement.
+    Pour une planche liée à un niveau ("level"), un calque transparent montre ce que Claude a reconnu (murs, baies, n°)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.collections import LineCollection
+    from matplotlib.patches import Polygon as MP
+    res = []
+    sdir = os.path.join(out_dir, "planches"); os.makedirs(sdir, exist_ok=True)
+    by_level = {n: an for n, an in (analyses or [])}
+    for k, sh in enumerate(cfg.get("sheets", [])):
+        src = sh.get("source", cfg.get("source")); unit = sh.get("units", cfg.get("units"))
+        items = clip_items(get_items(src, unit), sh["clip"])
+        x0, y0, x1, y1 = sh["clip"]; w_, h_ = x1 - x0, y1 - y0
+        segs = [(pts + [pts[0]]) if closed else pts for layer, block, t, pts, closed in items
+                if not sh.get("layers") or layer_match(layer, block, sh["layers"], None)]
+        scale = 2400 / max(w_, h_); W, H = int(w_ * scale), int(h_ * scale)
+        def fig_():
+            f = plt.figure(figsize=(W / 100, H / 100), dpi=100); a = f.add_axes([0, 0, 1, 1]); a.set_xlim(x0, x1); a.set_ylim(y0, y1); a.axis("off"); return f, a
+        fig, ax = fig_()
+        ax.add_collection(LineCollection(segs, colors="#111", linewidths=0.5))
+        for l, txt, tx, ty in (texts_cache or {}).get((src, unit), []):
+            if x0 <= tx <= x1 and y0 <= ty <= y1 and txt.strip():
+                ax.text(tx, ty, txt.strip()[:40], fontsize=6, color="#555")
+        p = os.path.join(sdir, f"planche_{k + 1}.png"); fig.savefig(p, facecolor="white"); plt.close(fig)
+        entry = {"name": sh["name"], "view": sh.get("view"), "file": p, "clip": sh["clip"], "size_m": [round(w_, 2), round(h_, 2)]}
+        an = by_level.get(sh.get("level"))
+        if an is not None and origin is not None:     # calque « ma lecture » : coordonnées maquette + origine = coordonnées dessin
+            from shapely import affinity
+            fig, ax = fig_()
+            def P(g): return affinity.translate(g, origin[0], origin[1])
+            for g in as_polys(P(an["walls"])) if an["walls"] is not None else []:
+                ax.add_patch(MP(list(g.exterior.coords), closed=True, fc=(0.85, 0.45, 0.1, 0.35), ec=(0.7, 0.3, 0.0, 0.9), lw=0.8))
+            for o in an["ops"]:
+                for g in as_polys(P(o["region"])):
+                    ax.add_patch(MP(list(g.exterior.coords), closed=True, fc=(0.1, 0.45, 0.85, 0.55), ec=(0.0, 0.2, 0.6, 1), lw=0.8))
+                c_ = (o["center"][0] + origin[0], o["center"][1] + origin[1])
+                ax.text(*c_, o["id"].split("-")[-1], fontsize=9, color="white", ha="center", va="center", weight="bold",
+                        bbox=dict(boxstyle="round,pad=0.2", fc=(0.0, 0.25, 0.65, 0.9), ec="none"))
+            po = os.path.join(sdir, f"lecture_{k + 1}.png"); fig.savefig(po, transparent=True); plt.close(fig)
+            entry["overlay"] = po
+        res.append(entry)
+    json.dump(res, open(os.path.join(sdir, "planches.json"), "w"), indent=1, ensure_ascii=False)
+    return res
+
+def compare_sheets(sheets, elev_png, out_dir):
+    """Pour la relecture : chaque façade du DXF au-dessus de la vue correspondante de la maquette."""
+    from PIL import Image, ImageDraw
+    if not os.path.exists(elev_png): return []
+    el = Image.open(elev_png).convert("RGB"); W, H = el.size; w, h = W // 2, H // 2
+    tiles = {"avant": el.crop((0, 0, w, h)), "arriere": el.crop((w, 0, W, h)), "gauche": el.crop((0, h, w, H)), "droite": el.crop((w, h, W, H))}
+    outs = []
+    for sh in sheets:
+        v = sh.get("view")
+        if v not in tiles: continue
+        a = Image.open(sh["file"]).convert("RGB"); b = tiles[v]
+        ImageDraw.Draw(a).text((12, 10), sh["name"] + " (DXF)", fill=(0, 0, 0))
+        a = a.resize((b.width, int(a.height * b.width / a.width)))
+        im = Image.new("RGB", (b.width, a.height + b.height), "white"); im.paste(a, (0, 0)); im.paste(b, (0, a.height))
+        ImageDraw.Draw(im).text((10, a.height + 8), "MAQUETTE", fill=(180, 40, 30))
+        p = os.path.join(out_dir, f"comparaison_{v}_{len(outs) + 1}.png"); im.save(p); outs.append(p)
+    return outs
+PENDING_CUTS = []   # découpes à faire dans les murs montés sous le toit (arcs qui dépassent le haut du niveau)
+
+def draw_elevations(meshes, user_mats, png, groups=None):
+    """Vues de façade orthogonales rapides (sans rendu) : une par côté, couleurs des matériaux, ombrage simple."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.collections import PolyCollection
+    import numpy as np, trimesh
+    tris, cols = [], []
+    for (grp, mat), ms in meshes.items():
+        if not ms or (groups and grp not in groups): continue
+        m = trimesh.util.concatenate(ms)
+        c = np.array(material_def(mat, user_mats).get("color", [200, 200, 200])[:3]) / 255
+        tris.append(m.triangles); cols.append(np.repeat(c[None], len(m.triangles), 0))
+    if not tris: return
+    T = np.concatenate(tris); C = np.concatenate(cols)
+    views = [("Façade avant (vue depuis y min)", (0, 1, 0), 0, 2, 1), ("Façade arrière (vue depuis y max)", (0, -1, 0), 0, 2, -1),
+             ("Pignon gauche (vue depuis x min)", (1, 0, 0), 1, 2, -1), ("Pignon droit (vue depuis x max)", (-1, 0, 0), 1, 2, 1)]
+    fig, axes = plt.subplots(2, 2, figsize=(18, 10), dpi=110)
+    light = np.array([0.4, -0.6, 0.7]); light /= np.linalg.norm(light)
+    for ax, (title, d, ia, ib, flipx) in zip(axes.ravel(), views):
+        d = np.array(d, float)
+        n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); nl = np.linalg.norm(n, axis=1); ok = nl > 1e-12
+        n[ok] /= nl[ok, None]
+        face = (n @ -d) > 0.05            # faces tournées vers l'observateur
+        depth = (T.mean(axis=1) @ d)
+        idx = np.where(face & ok)[0]; idx = idx[np.argsort(-depth[idx])]
+        poly = np.stack([T[idx][:, :, ia] * flipx, T[idx][:, :, ib]], axis=2)
+        shade = 0.55 + 0.45 * np.clip(np.abs(n[idx] @ light), 0, 1)
+        ax.add_collection(PolyCollection(poly, facecolors=np.clip(C[idx] * shade[:, None], 0, 1), edgecolors="none"))
+        ax.autoscale(); ax.set_aspect("equal"); ax.grid(alpha=0.25); ax.set_title(title + " — cotes en m")
+    fig.tight_layout(); fig.savefig(png); plt.close(fig)
+
+def verify(phase, analyses, levels, meshes, roofs_info, site_info, report):
+    """Contrôles automatiques de la phase : renvoie [(niveau, message)] avec niveau OK / ATTENTION / ERREUR."""
+    import numpy as np, trimesh
+    out = []
+    def ok(m): out.append(("OK", m))
+    def warn(m): out.append(("ATTENTION", m))
+    def err(m): out.append(("ERREUR", m))
+    for fr in report.get("lecture_facades", []):
+        n_ok = sum(1 for o in fr["openings"] if o.get("found")); n = len(fr["openings"])
+        if n: (ok if n_ok == n else warn)(f"façades : allèges et linteaux lus pour {n_ok}/{n} baies extérieures"
+                                           + ("" if n_ok == n else " (les autres gardent les valeurs du groupe ou des overrides)"))
+        if phase in ("toit", "abords", "final"):
+            hs = [h for h in report.get("model_heights", [])]
+            miss = sorted({l["value"] for f in fr["facades"] for l in f["levels"] if l["value"] > 0.5
+                           and not any(abs(l["value"] - h) <= 0.08 for h in hs)})
+            if hs: (ok if not miss else warn)("cotes de niveau des façades " + ("toutes retrouvées dans la maquette" if not miss else
+                                              "absentes de la maquette : " + ", ".join(f"{v:.2f}" for v in miss) + " m (corniche, faîte, acrotère ?)"))
+    for (name, an), lv in zip(analyses, levels):
+        fp = an["footprint"]
+        if fp.is_empty: err(f"{name} : aucune emprise reconnue (calques murs ? unités ?)"); continue
+        x0, y0, x1, y1 = fp.bounds; A = fp.area
+        (ok if 25 <= A <= 600 and max(x1 - x0, y1 - y0) <= 45 else warn)(
+            f"{name} : emprise {A:.0f} m², {x1 - x0:.2f} × {y1 - y0:.2f} m (une maison : 25–600 m² ; sinon vérifier 'units' ou 'clip')")
+        ext = [o for o in an["ops"] if exterior_sign(fp, o["center"], o["u"]) != 0]
+        (ok if ext else err)(f"{name} : {len(ext)} baies extérieures, {len(an['ops']) - len(ext)} intérieures")
+        for o in an["ops"]:
+            if not 0.4 <= o["width"] <= 4.5: warn(f"{o['id']} : largeur {o['width']:.2f} m inhabituelle")
+            if phase != "plan" and o.get("sill") is not None:
+                if o["head"] <= o["sill"] + 0.3: err(f"{o['id']} : linteau ({o['head']}) sous l'allège ({o['sill']})")
+                if o.get("fill") == "door" and o["sill"] > 0.05: warn(f"{o['id']} : porte avec une allège de {o['sill']} m")
+                if o.get("fill") == "glass" and 0 < o["sill"] < 0.3: warn(f"{o['id']} : allège très basse ({o['sill']} m)")
+        for w in an["warnings"]: warn(f"{name} : {w}")
+        if an["walls"] is not None:
+            from shapely.ops import unary_union
+            holes = sum(len(p.interiors) for p in as_polys(unary_union([an["walls"]] + [o["region"] for o in an["ops"]]).buffer(0.01)))
+            if holes == 0: warn(f"{name} : murs + baies ne forment pas d'enceinte fermée (mur manquant ou ouverture non reconnue ?)")
+    for w in report.get("warnings", []): err(w)
+    if phase in ("toit", "abords", "final"):
+        for info in roofs_info:
+            if info.get("warning"): err(f"toiture {info['type']} : {info['warning']}")
+        roof_ms = [m for (g, mat), ms in meshes.items() if g == "Toit" for m in ms]
+        wall_ms = [m for (g, mat), ms in meshes.items() if g not in ("Toit", "Abords") and mat not in ("Dalle",) for m in ms]
+        if roof_ms and wall_ms:
+            rm = trimesh.util.concatenate(roof_ms); wm = trimesh.util.concatenate(wall_ms)
+            ztop_roof = rm.bounds[1][2]; ztop_wall = wm.bounds[1][2]
+            (ok if ztop_wall <= ztop_roof + 0.01 else err)(f"hauteur max murs {ztop_wall:.2f} m / faîte {ztop_roof:.2f} m")
+            # murs qui traversent la couverture : on tire des rayons verticaux depuis le haut des murs
+            pts = wm.vertices[wm.vertices[:, 2] > wm.bounds[1][2] - 0.05][:400]
+            if len(pts):
+                hits = rm.ray.intersects_any(pts + [0, 0, -0.03], np.tile([0, 0, 1.0], (len(pts), 1)))
+                frac = 1 - hits.mean()
+                (ok if frac < 0.05 else warn)(f"{frac * 100:.0f} % des points hauts des murs ne sont pas couverts par un toit")
+        gut = [m for (g, mat), ms in meshes.items() if g == "Toit" and mat == "Zinc" for m in ms]
+        if any(r.get("type") in ("gable", "hip", "shed") and r.get("trims", True) and r.get("gutters", True) for r in roofs_info):
+            (ok if gut else warn)("gouttières et descentes présentes" if gut else "aucune gouttière générée")
+            low = [m.bounds[0][2] for m in gut]
+            if gut and min(low) > 0.2: warn("aucune descente ne descend jusqu'au sol")
+    if phase in ("abords", "final") and site_info is not None:
+        ok(f"abords : {site_info.get('features', 0)} éléments ; sols jointifs sans recouvrement")
+        for w in site_info.get("warnings", []): warn(w)
+    report["verification"] = [{"niveau": n, "message": m} for n, m in out]
+    return out
+
+def place_extra_openings(cfg, analyses, meshes, add_for, overrides, report):
+    """Baies hors des plans de niveau (fenêtre de pignon, d'étage) : 'at' = point sur le mur en plan (coord. maquette)."""
+    import trimesh, numpy as np
+    from shapely.geometry import Point, LineString
+    from shapely.ops import unary_union, nearest_points
+    from trimesh import boolean as TB
+    extras = cfg.get("extra_openings", [])
+    if not extras: return
+    wreg = unary_union([an["walls"] for _, an in analyses if an["walls"] is not None] +
+                       [o["region"] for _, an in analyses for o in an["ops"]])
+    fp = unary_union([an["footprint"] for _, an in analyses])
+    wall_mats = {k[1] for k in meshes if MATERIALS.get(k[1], {}).get("texture") in ("brick", "roughcast") or k[1] in ("Murs",)
+                 or material_def(k[1], cfg.get("materials", {})).get("texture_file")}
+    for i, e in enumerate(extras):
+        P = Point(*e["at"])
+        best = None
+        for poly in as_polys(wreg):
+            for ring in [poly.exterior] + list(poly.interiors):
+                cs = list(ring.coords)
+                for q0, q1 in zip(cs[:-1], cs[1:]):
+                    d = LineString([q0, q1]).distance(P)
+                    if best is None or d < best[0]: best = (d, q0, q1)
+        if best is None: report["warnings"].append(f"baie {e.get('id', i)} : aucun mur trouvé"); continue
+        _, q0, q1 = best; L = math.dist(q0, q1); u = ((q1[0] - q0[0]) / L, (q1[1] - q0[1]) / L); v = (-u[1], u[0])
+        probe = LineString([(P.x - v[0] * 1.0, P.y - v[1] * 1.0), (P.x + v[0] * 1.0, P.y + v[1] * 1.0)]).intersection(wreg)
+        segs = [g for g in getattr(probe, "geoms", [probe]) if g.length > 0.05]
+        if not segs: report["warnings"].append(f"baie {e.get('id', i)} : point hors des murs"); continue
+        seg = min(segs, key=lambda g: g.distance(P)); c0, c1 = seg.coords[0], seg.coords[-1]
+        cx, cy = (c0[0] + c1[0]) / 2, (c0[1] + c1[1]) / 2; T = seg.length
+        W = e["width"]; sill = e["sill"]; head = e["head"]
+        es = exterior_sign(fp, (cx, cy), u)
+        oid = e.get("id", f"EXT-{i + 1}")
+        # découpe dans tous les murs concernés
+        hl = 0.215 if e.get("lintel", "soldiers") == "soldiers" else 0.0
+        cutter = profile_mesh(__import__("shapely.geometry", fromlist=["box"]).box(-W / 2, sill, W / 2, head + hl), T + 0.3, (cx, cy), u)[0]
+        ncut, nfail = 0, 0
+        for key in list(meshes):
+            if key[1] not in wall_mats: continue
+            new = []
+            for m in meshes[key]:
+                bb = m.bounds
+                if (bb[1] < cutter.bounds[0]).any() or (bb[0] > cutter.bounds[1]).any(): new.append(m); continue
+                try:
+                    r_ = TB.difference([m, cutter], engine="manifold")
+                    ncut += int(abs(r_.volume - m.volume) > 1e-4); new.append(r_)
+                except Exception:
+                    nfail += 1; new.append(m)
+            meshes[key] = new
+        if ncut == 0:
+            report["warnings"].append(f"baie {e.get('id', i)} : le mur n'a pas pu être percé ({nfail} échec(s)) — vérifier 'at', 'sill', 'head'")
+        op = {"id": oid, "kind": 0, "has_arc": False, "region": None, "center": (cx, cy), "u": u, "width": W, "depth": T,
+              "extra": True, "es": es}
+        lv = {"openings": [dict(e, sill=sill, head=head)], "wall_material": e.get("wall_material", cfg.get("wall_material", "Murs")),
+              "lintel": e.get("lintel", "soldiers")}
+        an_ = {"ops": [op], "footprint": fp, "warnings": report["warnings"]}
+        build_openings(lv, an_, 0.0, head + 1.0, overrides, add_for(e.get("group", "Etage")))
+        report.setdefault("extra_openings", []).append({"id": oid, "center_m": [round(cx, 2), round(cy, 2)], "width_m": W,
+                                                        "depth_m": round(T, 2), "sill": sill, "head": head})
+
+# Détails types : une ligne "style" dans config.json règle d'un coup les valeurs par défaut courantes.
+# Tout ce qui est écrit dans config.json reste prioritaire.
+STYLES = {
+    "maison_brique_belge": {   # brique, linteaux en briques sur chant, seuils et appuis en pierre bleue, zinc
+        "lintel": "soldiers",
+        "materials": {"Seuils": {"color": [92, 98, 104], "rough": 0.6}, "Zinc": {"color": [120, 124, 128], "rough": 0.35, "metal": 0.85},
+                      "Rives": {"color": [60, 62, 66], "rough": 0.5}},
+        "roof": {"fascia_height": 0.18, "thickness": 0.18, "overhang": 0.0, "gable_overhang": 0.0},
+    },
+    "crepi_contemporain": {    # crépi blanc, linteaux invisibles, châssis gris anthracite, rives alu fines
+        "lintel": "none", "wall_material": "Crepi",
+        "materials": {"Menuiseries": {"color": [55, 58, 62], "rough": 0.4}, "Seuils": {"color": [70, 72, 75], "rough": 0.5},
+                      "Rives": {"color": [55, 58, 62], "rough": 0.4, "metal": 0.5}},
+        "roof": {"fascia_height": 0.12, "thickness": 0.12, "overhang": 0.0, "gable_overhang": 0.0},
+    },
+}
+
+def deep_merge(base, over):
+    """Version d'un projet = config de base + différences. Dictionnaires fusionnés clé par clé ; listes et valeurs remplacées,
+    sauf les listes d'objets à "id" ou "name" (roofs, zones, sheets…) fusionnées élément par élément."""
+    import copy
+    out = copy.deepcopy(base)
+    for k, v in over.items():
+        if k == "variants": continue
+        b = out.get(k)
+        if isinstance(v, dict) and isinstance(b, dict): out[k] = deep_merge(b, v)
+        elif isinstance(v, list) and isinstance(b, list) and v and all(isinstance(x, dict) and ("id" in x or "name" in x) for x in v):
+            key = lambda x: x.get("id", x.get("name")); idx = {key(x): i for i, x in enumerate(b) if isinstance(x, dict)}
+            for x in v:
+                if key(x) in idx: b[idx[key(x)]] = deep_merge(b[idx[key(x)]], x)
+                else: b.append(copy.deepcopy(x))
+        else: out[k] = copy.deepcopy(v)
+    return out
+
+def apply_style(cfg):
+    st = STYLES.get(cfg.get("style"))
+    if not st: return
+    cfg.setdefault("lintel", st.get("lintel"))
+    if st.get("wall_material"): cfg.setdefault("wall_material", st["wall_material"])
+    mats = cfg.setdefault("materials", {})
+    for k, v in st.get("materials", {}).items(): mats.setdefault(k, v)
+    for rf in cfg.get("roofs", []):
+        if rf.get("type", "flat") != "flat":
+            for k, v in st.get("roof", {}).items(): rf.setdefault(k, v)
+
+def cmd_build(a):
+    import trimesh, numpy as np
+    from shapely.ops import unary_union
+    cfg = json.load(open(a.config))
+    var = getattr(a, "variant", None)
+    if var:
+        vs = cfg.get("variants", {})
+        if var not in vs: sys.exit(f"version inconnue : {var} (versions : {', '.join(vs) or 'aucune'})")
+        cfg = deep_merge(cfg, vs[var]); cfg["out_dir"] = os.path.join(cfg.get("out_dir", "sortie"), "version_" + var)
+        cfg["name"] = f"{cfg.get('name', 'Projet')} — version {var}"
+    apply_style(cfg)
+    PENDING_CUTS.clear()
+    phase = getattr(a, "phase", None) or cfg.get("phase", "final")
+    if phase not in PHASES: sys.exit(f"phase inconnue : {phase} ({', '.join(PHASES)})")
+    pi = PHASES.index(phase)
+    base = os.path.dirname(os.path.abspath(a.config))
+    out_dir = os.path.join(base, cfg.get("out_dir", "sortie")); os.makedirs(out_dir, exist_ok=True)
+    name = cfg.get("name", "maquette")
+    cache = {}
+    texts_cache = {}
+    def get_items(src, unit):
+        p = src if os.path.isabs(src) else os.path.join(base, src)
+        key = (p, unit)
+        if key not in cache: cache[key] = collect(p, unit)
+        texts_cache[(src, unit)] = cache[key]["texts"]
+        return cache[key]["items"]
+    def get_texts(src, unit):
+        get_items(src, unit); return texts_cache[(src, unit)]
+    meshes = defaultdict(list)
+    def adder(level_name):
+        def add(mat, ms):
+            meshes[(level_name, mat)].extend(ms)
+        return add
+    levels = cfg["levels"]
+    origin = cfg.get("origin")
+    analyses, report = [], {"levels": [], "warnings": []}
+    overrides = cfg.get("overrides", {})
+    zones = [dict(z, _geom=zone_geom(z)) for z in cfg.get("zones", [])]
+    for i, lv in enumerate(levels):
+        src = lv.get("source", cfg.get("source"))
+        items = clip_items(get_items(src, lv.get("units", cfg.get("units"))), lv.get("clip", cfg.get("clip") if i == 0 or "source" not in lv else None))
+        if lv.get("offset"):
+            dx, dy = lv["offset"]
+            items = [(l, b, t, [(x + dx, y + dy) for x, y in pts], c) for l, b, t, pts, c in items]
+        if origin is None:
+            wi = [it for it in items if layer_match(it[0], it[1], lv.get("wall_layers"), lv.get("wall_blocks"))] or items
+            xs = [p[0] for it in wi for p in it[3]]; ys = [p[1] for it in wi for p in it[3]]
+            origin = [min(xs), min(ys)]
+        an = analyse_level(items, lv, origin)
+        if lv.get("read_facades", cfg.get("read_facades", True)):
+            fr = read_facades(cfg, lv, an, origin, get_items(cfg.get("source"), cfg.get("units")), get_texts(cfg.get("source"), cfg.get("units")))
+            report.setdefault("lecture_facades", []).append(fr)
+        z0 = lv.get("elevation", 0.0); H = lv.get("height", 2.7)
+        lv.setdefault("wall_material", cfg.get("wall_material", "Murs"))
+        lv.setdefault("lintel", cfg.get("lintel", lv.get("lintel")))
+        if lv["lintel"] is None: lv.pop("lintel")
+        add = adder(lv.get("name", f"N{i}"))
+        zl = [z for z in zones if z.get("level", lv.get("name")) == lv.get("name")]
+        if an["walls"] is not None:
+            rest = an["walls"]
+            if an.get("interior") is not None and not an["interior"].is_empty:   # murs intérieurs en blanc
+                add("Enduit_interieur", extrude(an["interior"], z0, z0 + H)); rest = rest.difference(an["interior"])
+                # enduit sur la face intérieure des murs extérieurs (1,2 cm), sauf au droit des baies
+                skin = unary_union([r.difference(r.buffer(-0.012, join_style=2)) for r in an["rooms"] if r.area > 1.0])
+                ops_ = unary_union([o["region"].buffer(0.03, join_style=2) for o in an["ops"]]) if an["ops"] else None
+                if ops_ is not None: skin = skin.difference(ops_)
+                add("Enduit_interieur", extrude(skin, z0, z0 + H))
+            for z in zl:
+                piece = rest.intersection(z["_geom"]); rest = rest.difference(z["_geom"])
+                add(z.get("wall_material", lv["wall_material"]), extrude(piece, z0, z0 + z.get("wall_height", H)))
+            add(lv["wall_material"], extrude(rest, z0, z0 + H))
+        build_openings(lv, an, z0, H, overrides, add, zl)
+        sl = lv.get("slab", 0.25)
+        if sl and not an["footprint"].is_empty:
+            add("Dalle", extrude(an["footprint"], z0 - sl, z0))
+        analyses.append((lv.get("name", f"N{i}"), an))
+        report["levels"].append({
+            "name": lv.get("name"), "mode": an["mode"], "warnings": an["warnings"],
+            "wall_area_m2": round(an["walls"].area, 2) if an["walls"] is not None else 0,
+            "footprint_m2": round(an["footprint"].area, 2),
+            "footprint_bbox_m": [round(v, 2) for v in an["footprint"].bounds] if not an["footprint"].is_empty else None,
+            "openings": [{"id": o["id"], "type": levels[i]["openings"][o["kind"]].get("prefix", o["kind"]),
+                          "width_m": round(o["width"], 2), "depth_m": round(o["depth"], 2),
+                          "center_m": [round(v, 2) for v in o["center"]],
+                          "sill": o.get("sill"), "head": o.get("head"), "fill": o.get("fill")} for o in an["ops"]]})
+    top = levels[-1]
+    T = top.get("elevation", 0) + top.get("height", 2.7)
+    roofs = cfg.get("roofs", [{"type": "flat"}]) if pi >= 2 else []
+    roofs_info = []
+    by_name = {n: an for n, an in analyses}
+    for rf in roofs:
+        rf0 = rf
+        ln = rf.get("level", analyses[-1][0])
+        lvc = next((l for l in levels if l.get("name") == ln), top)
+        Tl = lvc.get("elevation", 0) + lvc.get("height", 2.7)
+        rf = dict(rf); rf.setdefault("wall_material", lvc.get("wall_material", cfg.get("wall_material", "Murs")))
+        anl = by_name.get(ln, analyses[-1][1])
+        fp_all = unary_union([an_["footprint"] for _, an_ in analyses])
+        others = [zone_geom(r2) for r2 in roofs if r2 is not rf0 and zone_geom(r2) is not None]
+        if others: rf["_clip"] = unary_union(others).intersection(fp_all)
+        if anl["walls"] is not None:
+            rf["_walls_region"] = unary_union([anl["walls"]] + [op["region"] for op in anl["ops"]])
+        w = build_roof(rf, by_name.get(ln, analyses[-1][1])["footprint"], Tl, adder("Toit"),
+                       ground=cfg.get("ground_level", 0.0))
+        if w: report["warnings"].append(w)
+        roofs_info.append({"type": rf.get("type", "flat"), "warning": w, "trims": rf.get("trims", True), "gutters": rf.get("gutters", True)})
+    if pi >= 2:
+        place_extra_openings(cfg, analyses, meshes, adder, overrides, report)
+        if PENDING_CUTS:
+            from trimesh import boolean as TB
+            wall_mats = {k[1] for k in meshes if material_def(k[1], cfg.get("materials", {})).get("texture") in ("brick", "roughcast")}
+            for key in [k for k in meshes if k[0] == "Toit" and k[1] in wall_mats]:
+                new = []
+                for m in meshes[key]:
+                    for cut in PENDING_CUTS:
+                        try: m = TB.difference([m, cut], engine="manifold")
+                        except Exception: report["warnings"].append("arc : découpe impossible dans le mur sous toit")
+                    new.append(m)
+                meshes[key] = new
+    site_info = None
+    if cfg.get("site") and pi >= 3:
+        fpu = unary_union([an["footprint"] for _, an in analyses] + [z["_geom"] for z in zones if z.get("_geom") is not None and z.get("footprint", True)])
+        site = dict(cfg["site"]); site.setdefault("wall_material", cfg.get("wall_material", "Murs"))
+        build_site(site, get_items, origin, fpu, adder("Abords"), report)
+        site_info = {"features": report.get("site_features", 0)}
+    # scène
+    umats_ = {k: (dict(v, texture_file=os.path.join(base, v["texture_file"])) if isinstance(v, dict) and v.get("texture_file")
+                  and not os.path.isabs(v["texture_file"]) else v) for k, v in cfg.get("materials", {}).items()}
+    an_png = os.path.join(out_dir, "analyse_plans.png"); draw_analysis(analyses, an_png)
+    hs = []
+    for (lvn, mat), ms in meshes.items():
+        for m_ in ms:
+            try: hs.append(round(float(m_.bounds[1][2]), 2))
+            except Exception: pass
+    report["model_heights"] = sorted(set(hs))
+    checks = verify(phase, analyses, levels, meshes, roofs_info, site_info, report)
+    if phase != "final":   # phases de contrôle : pas d'export ni de rendu, seulement le plan analysé et les façades
+        files = {"analyse": an_png}
+        if cfg.get("sheets"):
+            sheets = render_sheets(cfg, get_items, out_dir, analyses, origin, texts_cache); files["planches"] = [s_["file"] for s_ in sheets]
+        if pi >= 1:
+            ev = os.path.join(out_dir, f"facades_{phase}.png")
+            sub = {k: v for k, v in meshes.items() if pi >= 3 or k[0] != "Abords"}
+            tmp = os.path.join(out_dir, f"_phase_{phase}.glb"); build_scene(sub, umats_, out_dir).export(tmp)
+            r_ = subprocess.run([sys.executable, os.path.abspath(__file__), "blender", "--glb", tmp, "--elevations", ev],
+                                capture_output=True, text=True)
+            if r_.returncode != 0 or not os.path.exists(ev):
+                draw_elevations(sub, umats_, ev)
+            files["facades"] = ev; files["glb_phase"] = tmp
+            if cfg.get("sheets"):
+                files["comparaisons"] = compare_sheets(sheets, ev, out_dir)
+        report["phase"] = phase; report["files"] = files; report["origin_drawing_m"] = origin
+        json.dump(report, open(os.path.join(out_dir, f"rapport_{phase}.json"), "w"), indent=1, ensure_ascii=False)
+        print(f"=== PHASE {phase.upper()} : vérifications ===")
+        for n_, m_ in checks: print(f"[{n_}] {m_}")
+        print(json.dumps({"fichiers": files, "baies": [{"id": o["id"], "l": o["width"], "c": o["center"], "fill": o.get("fill"),
+                          "allege": o.get("sill"), "linteau": o.get("head")} for l_ in report["levels"] for o in [
+                          dict(id=x["id"], width=x["width_m"], center=x["center_m"], fill=x.get("fill"), sill=x.get("sill"), head=x.get("head"))
+                          for x in l_["openings"]]]}, ensure_ascii=False)[:8000])
+        return
+    umats = {}
+    for k, v in cfg.get("materials", {}).items():
+        if isinstance(v, dict) and v.get("texture_file") and not os.path.isabs(v["texture_file"]):
+            v = dict(v, texture_file=os.path.join(base, v["texture_file"]))
+        umats[k] = v
+    scene = build_scene(meshes, umats, out_dir)
+    outs = cfg.get("outputs", ["glb", "obj", "dae", "fbx"])
+    files = {}
+    glb = os.path.join(out_dir, name + ".glb"); scene.export(glb); files["glb"] = glb
+    if "obj" in outs:
+        objdir = os.path.join(out_dir, "obj"); os.makedirs(objdir, exist_ok=True)
+        p = os.path.join(objdir, name + ".obj")
+        res = trimesh.exchange.obj.export_obj(scene, include_texture=True, mtl_name=name + ".mtl", return_texture=True)
+        txt, tex = res if isinstance(res, tuple) else (res, {})
+        open(p, "w").write(txt)
+        for fn, data in tex.items(): open(os.path.join(objdir, fn), "wb").write(data)
+        files["obj"] = p
+    if "dae" in outs:
+        p = os.path.join(out_dir, name + ".dae")
+        try:
+            open(p, "wb").write(trimesh.exchange.dae.export_collada(list(scene.dump())))
+            files["dae"] = p
+        except Exception as e:
+            report["warnings"].append(f"export DAE impossible : {e}")
+    want_b = [x for x in ("fbx", "blend") if x in outs]
+    render = os.path.join(out_dir, "apercu_3d.png")
+    cmd = [sys.executable, os.path.abspath(__file__), "blender", "--glb", glb, "--render", render]
+    for x in want_b: cmd += [f"--{x}", os.path.join(out_dir, f"{name}.{x}")]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode == 0 and cfg.get("cameras"):
+        cp = os.path.join(out_dir, "cameras.json"); json.dump(cfg["cameras"], open(cp, "w"))
+        subprocess.run([sys.executable, os.path.abspath(__file__), "blender", "--glb", glb, "--render", render, "--cams", cp,
+                        "--size", "960x540"], capture_output=True, text=True)
+    if r.returncode == 0:
+        for x in want_b: files[x] = os.path.join(out_dir, f"{name}.{x}")
+        files["apercu_3d"] = render
+    else:
+        report["warnings"].append("Blender (bpy) indisponible : pas de FBX/BLEND/rendu. " + r.stderr[-400:])
+    files["analyse"] = an_png
+    ev = os.path.join(out_dir, "facades_final.png"); draw_elevations(meshes, umats, ev); files["facades"] = ev
+    report["files"] = files; report["origin_drawing_m"] = origin
+    tm = scene.dump(concatenate=True)
+    ext = tm.bounds
+    report["model_size_m"] = [round(float(ext[1][0] - ext[0][0]), 2), round(float(ext[1][2] - ext[0][2]), 2),
+                              round(float(ext[1][1] - ext[0][1]), 2)]
+    json.dump(report, open(os.path.join(out_dir, "rapport.json"), "w"), indent=1, ensure_ascii=False)
+    print("=== PHASE FINAL : vérifications ===")
+    for n_, m_ in checks: print(f"[{n_}] {m_}")
+    print(json.dumps({k: v for k, v in report.items() if k != "verification"}, indent=1, ensure_ascii=False)[:12000])
+
+# ----------------------------------------------------------------- blender
+def clean_topology(objs, angle_deg=1.0):
+    """Maillage propre à retravailler : les triangles d'un même plan sont fusionnés en quads et en faces planes
+    (un mur = quelques faces, pas des centaines de triangles). Les arêtes vives, les matériaux et les UV sont gardés.
+    Le GLB reste triangulé (le format l'impose) ; FBX et .blend gardent quads et n-gones (Lumion triangule de lui-même)."""
+    import bpy, bmesh, math
+    st = {"avant": 0, "apres": 0, "quads": 0, "tris": 0, "ngones": 0}
+    for o in objs:
+        me = o.data
+        try:
+            if me.has_custom_normals:
+                with bpy.context.temp_override(object=o, active_object=o, selected_objects=[o]):
+                    bpy.ops.mesh.customdata_custom_splitnormals_clear()
+        except Exception: pass
+        bm = bmesh.new(); bm.from_mesh(me); st["avant"] += len(bm.faces)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
+        bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(angle_deg), use_dissolve_boundaries=False,
+                                 verts=bm.verts, edges=bm.edges, delimit={"MATERIAL", "UV"})
+        tris = [f for f in bm.faces if len(f.verts) == 3]
+        if tris:
+            bmesh.ops.join_triangles(bm, faces=tris, angle_face_threshold=math.radians(angle_deg),
+                                     angle_shape_threshold=math.radians(40), cmp_materials=True, cmp_uvs=True)
+        for f in bm.faces:
+            f.smooth = False; n = len(f.verts)
+            st["quads" if n == 4 else "tris" if n == 3 else "ngones"] += 1
+        st["apres"] += len(bm.faces)
+        bm.to_mesh(me); bm.free(); me.update()
+    print(json.dumps({"maillage": st}))
+    return st
+
+def cmd_blender(a):
+    import bpy, mathutils
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=a.glb)
+    objs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    for o in objs:
+        for m in o.data.materials:
+            if m and m.name.startswith("Vitrage"):
+                try: m.surface_render_method = "BLENDED"
+                except Exception: pass
+    if not getattr(a, "tris", False):
+        clean_topology(objs)
+    if a.fbx:
+        # réglages validés pour Lumion : textures incluses, Y haut, mètres, facettes
+        bpy.ops.export_scene.fbx(filepath=a.fbx, use_selection=False, object_types={"MESH"},
+                                 path_mode="COPY", embed_textures=True, axis_forward="-Z", axis_up="Y",
+                                 apply_unit_scale=True, global_scale=1.0, mesh_smooth_type="FACE")
+    if a.blend:
+        bpy.context.preferences.filepaths.save_version = 0
+        bpy.ops.wm.save_as_mainfile(filepath=a.blend)
+    if a.elevations:   # vues de façade orthogonales rapides (Workbench, ~3 s par vue)
+        from PIL import Image, ImageDraw
+        sc = bpy.context.scene; sc.render.engine = "BLENDER_WORKBENCH"
+        sh = sc.display.shading; sh.light = "STUDIO"; sh.color_type = "TEXTURE"
+        sh.background_type = "VIEWPORT"; sh.background_color = (1, 1, 1); sh.show_shadows = True
+        try: sh.show_cavity = True
+        except Exception: pass
+        mn = mathutils.Vector((1e9,) * 3); mx = mathutils.Vector((-1e9,) * 3)
+        frame = [o for o in objs if not o.name.startswith("Abords")] or objs
+        for o in frame:
+            for c in o.bound_box:
+                w = o.matrix_world @ mathutils.Vector(c)
+                mn = mathutils.Vector(map(min, mn, w)); mx = mathutils.Vector(map(max, mx, w))
+        ctr = (mn + mx) / 2; H = mx.z - mn.z
+        cd = bpy.data.cameras.new("E"); cd.type = "ORTHO"; cam = bpy.data.objects.new("E", cd); sc.collection.objects.link(cam); sc.camera = cam
+        sc.render.resolution_x, sc.render.resolution_y = 1400, 700
+        views = [("Façade avant (depuis y min)", (ctr.x, mn.y - 30, ctr.z), (math.pi / 2, 0, 0), mx.x - mn.x),
+                 ("Façade arrière (depuis y max)", (ctr.x, mx.y + 30, ctr.z), (math.pi / 2, 0, math.pi), mx.x - mn.x),
+                 ("Pignon gauche (depuis x min)", (mn.x - 30, ctr.y, ctr.z), (math.pi / 2, 0, -math.pi / 2), mx.y - mn.y),
+                 ("Pignon droit (depuis x max)", (mx.x + 30, ctr.y, ctr.z), (math.pi / 2, 0, math.pi / 2), mx.y - mn.y)]
+        tiles = []
+        for k, (title, loc, rot, width) in enumerate(views):
+            cam.location = loc; cam.rotation_euler = rot; cd.ortho_scale = max(width, 2 * H) * 1.08; cd.clip_end = 200
+            p = f"{os.path.splitext(a.elevations)[0]}_{k}.png"; sc.render.filepath = p
+            bpy.ops.render.render(write_still=True)
+            im = Image.open(p).convert("RGB")
+            try:
+                from PIL import ImageFont
+                import glob
+                ft = ImageFont.truetype((glob.glob("/usr/share/fonts/**/DejaVuSans.ttf", recursive=True) or
+                                         glob.glob("/usr/share/fonts/**/*.ttf", recursive=True))[0], 26)
+            except Exception:
+                ft = None
+            ImageDraw.Draw(im).text((16, 12), title, fill=(0, 0, 0), font=ft); tiles.append(im)
+        W_, H_ = tiles[0].size; sheet = Image.new("RGB", (W_ * 2, H_ * 2), "white")
+        for k, im in enumerate(tiles): sheet.paste(im, ((k % 2) * W_, (k // 2) * H_))
+        sheet.save(a.elevations)
+        for k in range(4):
+            try: os.remove(f"{os.path.splitext(a.elevations)[0]}_{k}.png")
+            except OSError: pass
+        return
+    if getattr(a, "beauty", None):
+        beauty_render(objs, a); return
+    if a.render:
+        sc = bpy.context.scene
+        mn = mathutils.Vector((1e9,) * 3); mx = mathutils.Vector((-1e9,) * 3)
+        frame = [o for o in objs if not o.name.startswith("Abords")] or objs
+        for o in frame:
+            for c in o.bound_box:
+                w = o.matrix_world @ mathutils.Vector(c)
+                mn = mathutils.Vector(map(min, mn, w)); mx = mathutils.Vector(map(max, mx, w))
+        ctr = (mn + mx) / 2; size = (mx - mn).length
+        bpy.ops.object.light_add(type="SUN", rotation=(math.radians(50), 0, math.radians(35)))
+        bpy.context.object.data.energy = 3.5
+        world = bpy.data.worlds.new("W"); sc.world = world; world.use_nodes = True
+        world.node_tree.nodes["Background"].inputs[1].default_value = 0.9
+        world.node_tree.nodes["Background"].inputs[0].default_value = (0.75, 0.85, 1.0, 1)
+        bpy.ops.mesh.primitive_plane_add(size=size * 4, location=(ctr.x, ctr.y, mn.z - 0.01))
+        cam_data = bpy.data.cameras.new("C"); cam = bpy.data.objects.new("C", cam_data)
+        sc.collection.objects.link(cam); sc.camera = cam; cam_data.lens = 30
+        sc.render.engine = "CYCLES"; sc.cycles.samples = a.samples; sc.cycles.device = "CPU"
+        try: sc.cycles.use_denoising = a.samples >= 64
+        except Exception: pass
+        sc.render.resolution_x, sc.render.resolution_y = [int(v) for v in a.size.lower().split("x")]
+        root, ext = os.path.splitext(a.render)
+        if ext.lower() in (".jpg", ".jpeg"):
+            sc.render.image_settings.file_format = "JPEG"; sc.render.image_settings.quality = 92
+        if a.cams:   # caméras nommées (coordonnées maquette, Z haut) : bases pour Krea
+            for c in json.load(open(a.cams)):
+                cam.location = mathutils.Vector(c["pos"]); cam_data.lens = c.get("lens", 24)
+                cam.rotation_euler = (mathutils.Vector(c["target"]) - cam.location).to_track_quat("-Z", "Y").to_euler()
+                sc.render.filepath = f"{root}_{c['name']}{ext}"
+                bpy.ops.render.render(write_still=True)
+            return
+        views = ((-0.9, -1.1, 0.45), (1.0, 0.9, 0.45), (-0.25, -1.0, 0.06))
+        for k, (dx, dy, dz) in enumerate(views):
+            f = 0.75 if k < 2 else 0.85
+            cam.location = ctr + mathutils.Vector((dx * size * f, dy * size * f, size * dz))
+            tgt = ctr if k < 2 else mathutils.Vector((ctr.x, ctr.y, mn.z + (mx.z - mn.z) * 0.45))
+            cam.rotation_euler = (tgt - cam.location).to_track_quat("-Z", "Y").to_euler()
+            sc.render.filepath = a.render if k == 0 else f"{root}_{k+1}{ext}"
+            bpy.ops.render.render(write_still=True)
+
+def beauty_render(objs, a):
+    """Rendu soigné, gratuit (Cycles) : ciel et soleil physiques, caméra à hauteur d'yeux aux verticales droites
+    (caméra horizontale + décentrement), étalonnage AgX, vitrages réfléchissants, pelouse procédurale."""
+    import bpy, mathutils, math
+    sc = bpy.context.scene
+    mn = mathutils.Vector((1e9,) * 3); mx = mathutils.Vector((-1e9,) * 3)
+    for o in [o for o in objs if not o.name.startswith("Abords")] or objs:
+        for c in o.bound_box:
+            w = o.matrix_world @ mathutils.Vector(c); mn = mathutils.Vector(map(min, mn, w)); mx = mathutils.Vector(map(max, mx, w))
+    ctr = (mn + mx) / 2; size = (mx - mn).length
+    B = json.load(open(a.beauty)) if a.beauty not in ("1", "oui", "yes") and os.path.exists(a.beauty) else {}
+    az = math.radians(B.get("sun_azimuth", 118)); el = math.radians(B.get("sun_elevation", 24))
+    # ciel physique
+    world = bpy.data.worlds.new("Ciel"); sc.world = world; world.use_nodes = True; nt = world.node_tree
+    sky = nt.nodes.new("ShaderNodeTexSky")
+    try: sky.sky_type = "NISHITA"
+    except Exception: pass
+    for k_, v_ in (("sun_elevation", el), ("sun_rotation", az), ("altitude", 100.0), ("air_density", 1.0), ("dust_density", B.get("haze", 1.5)), ("ozone_density", 1.0)):
+        try: setattr(sky, k_, v_)
+        except Exception: pass
+    bg = nt.nodes["Background"]; bg.inputs[1].default_value = B.get("sky_strength", 0.22)
+    nt.links.new(sky.outputs[0], bg.inputs[0])
+    # soleil net en plus du ciel (ombres franches)
+    sun_d = bpy.data.lights.new("Soleil", "SUN"); sun_d.energy = B.get("sun_strength", 3.2); sun_d.angle = math.radians(0.6)
+    sun = bpy.data.objects.new("Soleil", sun_d); sc.collection.objects.link(sun)
+    # azimut compté depuis +y (le « nord » du plan), sens horaire : 180 = soleil face à la façade avant (côté y min)
+    d = mathutils.Vector((math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)))
+    sun.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+    # vitrages : verre clair réfléchissant
+    for o in objs:
+        for m in o.data.materials:
+            if m and m.name.startswith("Vitrage") and m.use_nodes:
+                bs = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+                if bs:
+                    for k_, v_ in (("Roughness", 0.02), ("IOR", 1.5), ("Alpha", 1.0), ("Transmission Weight", 0.0), ("Transmission", 0.0), ("Metallic", 0.0),
+                                   ("Base Color", (0.015, 0.02, 0.025, 1))):
+                        if k_ in bs.inputs:
+                            for l_ in list(bs.inputs[k_].links): m.node_tree.links.remove(l_)
+                            bs.inputs[k_].default_value = v_
+                try: m.surface_render_method = "DITHERED"
+                except Exception: pass
+    # pelouse procédurale (si pas d'abords)
+    if not any(o.name.startswith("Abords") for o in objs):
+        bpy.ops.mesh.primitive_plane_add(size=size * 8, location=(ctr.x, ctr.y, mn.z - 0.02)); g = bpy.context.object
+        gm = bpy.data.materials.new("Pelouse"); gm.use_nodes = True; gn = gm.node_tree; bs = gn.nodes["Principled BSDF"]
+        noi = gn.nodes.new("ShaderNodeTexNoise"); noi.inputs["Scale"].default_value = 6.0; noi.inputs["Detail"].default_value = 8.0
+        ramp = gn.nodes.new("ShaderNodeValToRGB"); ramp.color_ramp.elements[0].color = (0.018, 0.035, 0.008, 1); ramp.color_ramp.elements[1].color = (0.05, 0.08, 0.018, 1)
+        gn.links.new(noi.outputs["Fac"], ramp.inputs["Fac"]); gn.links.new(ramp.outputs["Color"], bs.inputs["Base Color"])
+        bs.inputs["Roughness"].default_value = 0.95
+        n2 = gn.nodes.new("ShaderNodeTexNoise"); n2.inputs["Scale"].default_value = 400.0; bump = gn.nodes.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = 0.4
+        gn.links.new(n2.outputs["Fac"], bump.inputs["Height"]); gn.links.new(bump.outputs["Normal"], bs.inputs["Normal"])
+        g.data.materials.append(gm)
+    # caméra à hauteur d'yeux, horizontale, décentrée : verticales droites
+    cam_d = bpy.data.cameras.new("Cam"); cam = bpy.data.objects.new("Cam", cam_d); sc.collection.objects.link(cam); sc.camera = cam
+    cam_d.sensor_fit = "HORIZONTAL"; cam_d.sensor_width = 36
+    W_, H_ = [int(v) for v in a.size.lower().split("x")]; sc.render.resolution_x, sc.render.resolution_y = W_, H_
+    views = B.get("cameras") or [{"name": "rue", "pos": [ctr.x - size * 0.42, mn.y - size * 0.62, 1.6], "target": [ctr.x + size * 0.05, ctr.y, 1.6], "lens": 26}]
+    eng = (getattr(a, "engine", None) or B.get("engine", "cycles")).lower()
+    if eng == "eevee":   # rapide avec une carte graphique ; ici, sans GPU, il tourne en logiciel
+        sc.render.engine = "BLENDER_EEVEE"
+        try: sc.eevee.taa_render_samples = a.samples; sc.eevee.use_raytracing = True; sc.eevee.use_shadows = True
+        except Exception: pass
+    sc.render.engine = sc.render.engine if eng == "eevee" else "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = a.samples
+    try: sc.cycles.use_denoising = True; sc.cycles.denoiser = "OPENIMAGEDENOISE"
+    except Exception: pass
+    sc.cycles.max_bounces = 6; sc.cycles.transparent_max_bounces = 6
+    try:
+        sc.view_settings.view_transform = "AgX"; sc.view_settings.look = B.get("look", "AgX - Medium High Contrast")
+    except Exception: pass
+    sc.view_settings.exposure = B.get("exposure", -1.0)
+    root, ext = os.path.splitext(a.render or "rendu.png")
+    if ext.lower() in (".jpg", ".jpeg"): sc.render.image_settings.file_format = "JPEG"; sc.render.image_settings.quality = 93
+    for v in views:
+        pos = mathutils.Vector(v["pos"]); tgt = mathutils.Vector(v["target"]); cam_d.lens = v.get("lens", 24)
+        flat = mathutils.Vector((tgt.x - pos.x, tgt.y - pos.y, 0))
+        cam.location = pos; cam.rotation_euler = flat.to_track_quat("-Z", "Y").to_euler()   # horizontale : verticales droites
+        # décentrement vertical : cadrer du sol au faîte sans incliner la caméra
+        dist = flat.length or 1.0
+        t_top = (mx.z + 0.6 - pos.z) / dist; t_bot = (mn.z - pos.z) / dist
+        cam_d.shift_y = v.get("shift_y", (t_top + t_bot) / 2 * cam_d.lens / 36)
+        sc.render.filepath = f"{root}_{v['name']}{ext}"
+        bpy.ops.render.render(write_still=True)
+
+# ----------------------------------------------------------------- visionneuse 3D (page artifact)
+VIEWER_HTML = r"""<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>__TITLE__</title>
+<style>
+/* VOICE: atelier de maquettiste, calme et précis
+   IDEA: la table de maquette — on tourne autour de la maison, les plans posés à côté, des notes épinglées
+   PICTURE: la maquette 3D plein écran, rien devant ; outils au pouce, en bas
+   COLOUR and TYPE: ciel clair / nuit ardoise, accent brique #b5452c, questions orange, notes bleues ; system-ui
+   LAYOUT: barre d'outils basse unique, menus en feuilles, plans en demi-écran (bas sur téléphone, droite sur ordinateur) */
+:root{color-scheme:light dark;--bg:light-dark(#e6edf2,#141a20);--ink:light-dark(#1b2127,#e7ebef);--bar:light-dark(rgba(255,255,255,.94),rgba(24,29,35,.94));--line:light-dark(#d2d9df,#2d353d);--acc:#b5452c;--q:#e8891a;--note:#2f6fd6;--tb:64px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+#camBar{position:fixed;z-index:11;left:8px;right:8px;bottom:calc(var(--tb) + 8px + env(safe-area-inset-bottom));max-width:420px;margin:0 auto;padding:10px 12px;border-radius:14px;background:var(--bar);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.22)}
+.btnlink{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);color:inherit;text-decoration:none;font-weight:600;font-size:13px}
+#camStrip{position:fixed;z-index:6;left:8px;right:8px;top:calc(56px + env(safe-area-inset-top));display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px}
+#camStrip button{flex:none;min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:var(--bar);color:inherit;font:600 13px system-ui;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+#camStrip button.on{background:#c2410c;color:#fff;border-color:#c2410c}#camStrip button.add{border-style:dashed}#camBar .row{display:flex;gap:8px;align-items:center;margin-top:6px}#camBar .row button{min-height:44px;min-width:44px}
+body.camon #layer{display:none}body.camon #toast{top:calc(104px + env(safe-area-inset-top));bottom:auto}
+#frameG{position:fixed;left:50%;transform:translate(-50%,-50%);pointer-events:none;border:2px dashed #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.35);z-index:3}
+#frameG span{position:absolute;left:6px;top:4px;font:600 12px system-ui;color:#fff;text-shadow:0 1px 2px #000}
+#stage{position:fixed;left:0;right:0;top:0;bottom:calc(var(--tb) + env(safe-area-inset-bottom));touch-action:none}
+#stage canvas{display:block;width:100%;height:100%}
+#title{position:fixed;top:calc(8px + env(safe-area-inset-top));left:10px;z-index:5;max-width:calc(100% - 20px);padding:5px 10px;border-radius:9px;background:var(--bar);border:1px solid var(--line);font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tb{position:fixed;left:0;right:0;bottom:0;z-index:9;display:flex;justify-content:center;gap:4px;padding:6px max(6px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom));background:var(--bar);border-top:1px solid var(--line);backdrop-filter:blur(8px)}
+#tb button{flex:1 1 0;max-width:110px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:52px;padding:4px 2px;border:0;border-radius:10px;background:transparent;color:var(--ink);font:inherit;font-size:11.5px;cursor:pointer;position:relative}
+#tb button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#tb button.on{background:light-dark(#f3e2dd,#3a2420);color:var(--acc)}
+#tb button:disabled{opacity:.35}
+#tb button:focus-visible,.sheet button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.badge{position:absolute;top:3px;right:calc(50% - 22px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--note);color:#fff;font-size:11px;line-height:18px;font-weight:700}
+.badge.q{background:var(--q)}
+.sheet{position:fixed;z-index:10;left:8px;right:8px;bottom:calc(var(--tb) + 8px + env(safe-area-inset-bottom));max-width:420px;margin:0 auto;padding:12px;border-radius:14px;background:var(--bar);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.22);display:none}
+.sheet.open{display:block}
+.sheet h2{font-size:14px;margin:0 0 8px}
+.sheet .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.sheet button{font:inherit;font-size:14px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:light-dark(#fff,#20262d);color:var(--ink);cursor:pointer;padding:0 10px}
+.sheet button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.sheet button.pri{background:var(--note);border-color:var(--note);color:#fff}
+.sheet p{margin:0 0 10px;font-size:14.5px}
+.sheet .row{display:flex;gap:6px;flex-wrap:wrap}.sheet .row button{flex:1}
+.sheet textarea{width:100%;min-height:84px;font:inherit;font-size:16px;padding:8px;border-radius:10px;border:1px solid var(--line);background:light-dark(#fff,#1b2026);color:inherit;resize:vertical;margin-bottom:8px}
+.where{font-size:12.5px;opacity:.75;margin-bottom:6px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tb) + 12px + env(safe-area-inset-bottom));z-index:30;max-width:calc(100% - 24px);padding:7px 12px;border-radius:10px;background:var(--bar);border:1px solid var(--line);font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none}
+#toast.show{opacity:1}
+#load{position:fixed;inset:0;display:grid;place-items:center;z-index:4;font-size:16px}
+#plans{position:fixed;z-index:6;display:none;flex-direction:column;background:light-dark(#fff,#1c2228)}
+body.split #plans{display:flex;left:0;right:0;bottom:calc(var(--tb) + env(safe-area-inset-bottom));height:50%;border-top:1px solid var(--line)}
+body.split #stage{bottom:calc(50% + var(--tb) / 2 + env(safe-area-inset-bottom) / 2)}
+@media(min-width:901px){body.split #plans{top:0;left:auto;width:46%;height:auto;border-top:0;border-left:1px solid var(--line)}body.split #stage{right:46%;bottom:calc(var(--tb) + env(safe-area-inset-bottom))}}
+#plans .bar{display:flex;gap:6px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line)}
+#plans select{font:inherit;font-size:15px;min-height:40px;flex:1;border-radius:9px;border:1px solid var(--line);background:inherit;color:inherit;padding:0 8px}
+#plans .bar button{font:inherit;font-size:13px;min-height:40px;border-radius:9px;border:1px solid var(--line);background:inherit;color:inherit;padding:0 10px}
+#plans .bar button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+#sheetBox{position:relative;flex:1;overflow:hidden;touch-action:none;background:#fff}
+#sheetBox img{position:absolute;left:0;top:0;transform-origin:0 0;user-select:none;-webkit-user-drag:none;max-width:none;pointer-events:none}
+#sheetOv{display:none}#sheetBox.ov #sheetOv{display:block}
+.mk{position:fixed;z-index:7;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;color:#fff;font:700 12.5px/26px system-ui,sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer;padding:0;display:none}
+.mk.q{background:var(--q)}.mk.q.done{background:#5a8f4e}.mk.n{background:var(--note)}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="frameG" hidden><span>Cadre du rendu (16:10)</span></div>
+<div id="title">__TITLE__</div>
+<div id="load">Chargement de la maquette…</div>
+<div id="layer"></div>
+<aside id="plans"><div class="bar"><select id="sheetSel" aria-label="Planche"></select><button id="sOv" title="Superposer ce que Claude a reconnu">Ma lecture</button><button id="sFit">Ajuster</button></div><div id="sheetBox"><img id="sheetImg" alt="Planche du DXF"><img id="sheetOv" alt=""></div></aside>
+
+<div class="sheet" id="mViews"><h2>Vues</h2><div class="grid">
+  <button data-v="3d">3D</button><button data-v="avant">Avant</button><button data-v="arriere">Arrière</button>
+  <button data-v="gauche">Gauche</button><button data-v="droite">Droite</button><button data-v="dessus">Dessus</button></div>
+  <h2 style="margin-top:12px">Afficher</h2><div class="grid">
+  <button id="tRoof" class="on">Toiture</button><button id="tSite" class="on">Abords</button><button id="tGlass" class="on">Vitrages</button></div>
+  <div id="saveBox" style="margin-top:12px;display:none;gap:8px;flex-wrap:wrap"></div>
+  <div id="verBox" hidden><h2 style="margin-top:12px">Versions du projet</h2><div class="grid" id="verGrid"></div></div>
+  <h2 style="margin-top:12px">Outils</h2><div class="grid">
+  <button id="tCutH">Coupe horizontale</button><button id="tCutV">Coupe verticale</button><button id="tMeas">Mesurer</button></div>
+
+  <input type="range" id="cutR" min="0" max="1000" value="300" hidden style="width:100%;margin-top:10px" aria-label="Position de la coupe"></div>
+
+<div class="sheet" id="mQ" role="dialog"><h2 id="qT"></h2><p id="qX"></p>
+  <div class="row"><button id="qAns" class="pri">Répondre</button><button id="qPrev" aria-label="Question précédente">◀</button><button id="qNext" aria-label="Question suivante">▶</button><button id="qClose">Fermer</button></div></div>
+
+<div class="sheet" id="mNote" role="dialog"><h2 id="nT">Nouveau commentaire</h2><div class="where" id="nW"></div>
+  <textarea id="nX" placeholder="Votre remarque à cet endroit…"></textarea>
+  <div class="row"><button id="nOk" class="pri">Ajouter</button><button id="nDel">Supprimer</button><button id="nCancel">Annuler</button></div></div>
+
+<div class="sheet" id="mSend" role="dialog"><h2>Envoyer à Claude</h2><p id="sX"></p>
+  <div class="row"><button id="sOk" class="pri">Tout envoyer</button><button id="sCancel">Annuler</button></div></div>
+
+<div id="camStrip" role="toolbar" aria-label="Caméras de rendu"></div>
+<div id="camBar" hidden>
+  <div class="row"><input id="cName" placeholder="Nom de la vue (ex. rue, jardin)" style="flex:1;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:transparent;color:inherit"></div>
+  <div class="row"><label style="flex:1;font-size:13px">Focale <b id="cLv">28</b> mm<input type="range" id="cLens" min="14" max="85" value="28" style="width:100%"></label>
+    <button id="cEye" title="Caméra à 1,60 m, horizontale">Hauteur d'yeux</button></div>
+  <div class="row"><button id="cSave" class="pri">Enregistrer</button><button id="cDel">Supprimer</button><button id="cFree">Vue libre</button></div></div>
+<nav id="tb" aria-label="Outils">
+  <button id="bViews"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>Vues</button>
+  <button id="bPlans"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h8v10M11 4v6M15 14h6"/></svg>Plans</button>
+  <button id="bQ"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg>Questions<span class="badge q" id="qBadge" hidden></span></button>
+  <button id="bNote"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z"/><path d="M10 10h4M12 8v4"/></svg>Commenter</button>
+  <button id="bSend"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/></svg>Envoyer<span class="badge" id="nBadge" hidden></span></button>
+</nav>
+<div id="toast" role="status"></div>
+<script src="sheets.js"></script>
+<script src="questions.js"></script>
+<script src="variants.js"></script>
+<script src="model.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const PARTS = {Toiture:"Toiture",Toit_plat:"Toit plat",Rives:"Planche de rive / bandeau",Zinc:"Gouttière / descente",Couvre_mur:"Couvre-mur",
+  Menuiseries:"Châssis",Vitrage:"Vitrage",Vitrage_depoli:"Vitrage dépoli",Portes:"Porte",Poignees:"Poignée",Seuils:"Seuil / appui",
+  Joint_mortier:"Linteau",Dalle:"Dalle",Enduit_interieur:"Mur intérieur",Pelouse:"Pelouse",Voirie:"Voirie",Paves:"Pavés",Gravier:"Gravier",
+  Haie:"Haie",Cloture:"Clôture",Voisins:"Voisin",VoisinsToit:"Toit du voisin",Pierre_bleue:"Pierre bleue",Arbres:"Arbre",Tronc:"Arbre"};
+const ROOF = /^(Toiture|Toit_plat|Rives|Zinc|Couvre_mur)$/;
+const KEY = "maquette-notes:" + document.title;
+const stage = $("stage"), toastEl = $("toast");
+let toastT = 0; function toast(m){ toastEl.textContent = m; toastEl.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove("show"), 3500); }
+
+// ---------- scène
+const renderer = new THREE.WebGLRenderer({antialias: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.outputEncoding = THREE.sRGBEncoding; renderer.shadowMap.enabled = true;
+stage.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const th = document.documentElement.dataset.theme, dark = th === "dark" || (th !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+scene.background = new THREE.Color(dark ? 0x1b232b : 0xdfe8ef);
+const cam = new THREE.PerspectiveCamera(40, 1, 0.1, 2000);
+const controls = new THREE.OrbitControls(cam, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.12; controls.screenSpacePanning = true; controls.maxPolarAngle = Math.PI * 0.5;
+controls.touches = {ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN};
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f86, 0.75));
+const sun = new THREE.DirectionalLight(0xffffff, 0.9); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); scene.add(sun);
+let center = new THREE.Vector3(), size = 10; const meshes = [];
+function resize(){ const w = stage.clientWidth || innerWidth, h = stage.clientHeight || innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dirty = true; }
+let dirty = true; addEventListener("resize", () => { resize(); if (document.body.classList.contains("split")) fitS(); });
+
+let anim = null;
+function fly(pos, target){ const p0 = cam.position.clone(), t0 = controls.target.clone(), t1 = performance.now(), red = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  anim = () => { const k = red ? 1 : Math.min(1, (performance.now() - t1) / 650), e = k < .5 ? 2*k*k : 1 - (-2*k + 2)**2 / 2;
+    cam.position.lerpVectors(p0, pos, e); controls.target.lerpVectors(t0, target, e); if (k >= 1) anim = null; }; }
+let curView = "3d";
+function view(v){ curView = v; document.querySelectorAll("#mViews [data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  const d = size * 1.25, c = center.clone();
+  const P = {"3d":[c.x - d*.75, c.y + d*.45, c.z + d*.9], avant:[c.x, c.y, c.z + d*1.1], arriere:[c.x, c.y, c.z - d*1.1],
+    gauche:[c.x - d*1.1, c.y, c.z], droite:[c.x + d*1.1, c.y, c.z], dessus:[c.x, c.y + d*1.5, c.z + 0.01]}[v];
+  fly(new THREE.Vector3(...P), c);
+  if (document.body.classList.contains("split")) { const k = SH.findIndex(s => s.view === v); if (k >= 0) showSheet(k); } }
+const M = (X, Y, Z) => new THREE.Vector3(X, Z, -Y);          // maquette (Z haut) -> scène (Y haut)
+function toDoc(v){ const p = v.clone().project(cam); if (p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return null;
+  const r = renderer.domElement.getBoundingClientRect(); return {x: r.left + (p.x + 1) / 2 * r.width + scrollX, y: r.top + (1 - p.y) / 2 * r.height + scrollY}; }
+
+// ---------- feuilles (menus) : une seule ouverte à la fois
+const sheets = ["mViews", "mQ", "mNote", "mSend"].map($);
+function openSheet(el){ sheets.forEach(s => s.classList.toggle("open", s === el && !el.classList.contains("open"))); syncTb(); }
+function closeSheets(){ sheets.forEach(s => s.classList.remove("open")); syncTb(); }
+function syncTb(){ $("bViews").classList.toggle("on", $("mViews").classList.contains("open")); $("bQ").classList.toggle("on", $("mQ").classList.contains("open")); }
+$("bViews").onclick = () => openSheet($("mViews"));
+document.querySelectorAll("#mViews [data-v]").forEach(b => b.onclick = () => { view(b.dataset.v); closeSheets(); });
+function toggle(btn, test){ btn.classList.toggle("on"); const on = btn.classList.contains("on"); meshes.forEach(m => { if (test(m)) m.visible = on; }); dirty = true; }
+$("tRoof").onclick = e => toggle(e.currentTarget, m => ROOF.test(m.userData.mat));
+$("tSite").onclick = e => toggle(e.currentTarget, m => m.userData.grp === "Abords");
+$("tGlass").onclick = e => toggle(e.currentTarget, m => /^Vitrage/.test(m.userData.mat));
+
+// ---------- planches du DXF
+const SH = window.SHEETS || [], sel = $("sheetSel"), sBox = $("sheetBox"), sImg = $("sheetImg"), sOvImg = $("sheetOv");
+if (!SH.length) $("bPlans").disabled = true;
+SH.forEach((s, i) => { const o = document.createElement("option"); o.value = i; o.textContent = s.name; sel.appendChild(o); });
+let sz = {k: 1, x: 0, y: 0}, curSheet = -1;
+function applyS(){ const tr = `translate(${sz.x}px,${sz.y}px) scale(${sz.k})`; sImg.style.transform = tr; sOvImg.style.transform = tr;
+  sOvImg.style.width = (sImg.naturalWidth || 0) + "px"; sOvImg.style.height = (sImg.naturalHeight || 0) + "px"; dirty = true; }
+function fitS(){ const W = sBox.clientWidth, H = sBox.clientHeight, w = sImg.naturalWidth || 1, h = sImg.naturalHeight || 1;
+  sz.k = Math.min(W / w, H / h); sz.x = (W - w * sz.k) / 2; sz.y = (H - h * sz.k) / 2; applyS(); }
+function showSheet(i){ curSheet = i; sel.value = i; sImg.onload = fitS; sImg.src = SH[i].src;
+  if (SH[i].overlay) { sOvImg.src = SH[i].overlay; $("sOv").disabled = false; } else { sOvImg.removeAttribute("src"); $("sOv").disabled = true; sBox.classList.remove("ov"); $("sOv").classList.remove("on"); } dirty = true; }
+sel.onchange = () => showSheet(+sel.value); $("sFit").onclick = fitS;
+$("sOv").onclick = () => { sBox.classList.toggle("ov"); $("sOv").classList.toggle("on"); };
+function setSplit(on){ document.body.classList.toggle("split", on); $("bPlans").classList.toggle("on", on);
+  if (on && curSheet < 0) { const k = SH.findIndex(s => s.view === curView); showSheet(k >= 0 ? k : 0); }
+  setTimeout(() => { resize(); fitS(); }, 40); }
+$("bPlans").onclick = () => setSplit(!document.body.classList.contains("split"));
+function sheetXY(ev){ const r = sBox.getBoundingClientRect(), lx = (ev.clientX - r.left - sz.x) / sz.k, ly = (ev.clientY - r.top - sz.y) / sz.k;
+  const s = SH[curSheet], c = s && s.clip; if (!c || !sImg.naturalWidth) return null;
+  const u = lx / sImg.naturalWidth, v = ly / sImg.naturalHeight; if (u < 0 || u > 1 || v < 0 || v > 1) return null;
+  return {X: c[0] + u * (c[2] - c[0]), Y: c[3] - v * (c[3] - c[1])}; }
+function sheetDoc(k, X, Y){ if (k !== curSheet || !document.body.classList.contains("split") || !sImg.naturalWidth) return null;
+  const c = SH[k].clip, r = sBox.getBoundingClientRect();
+  const x = r.left + sz.x + (X - c[0]) / (c[2] - c[0]) * sImg.naturalWidth * sz.k, y = r.top + sz.y + (c[3] - Y) / (c[3] - c[1]) * sImg.naturalHeight * sz.k;
+  return (x < r.left || x > r.right || y < r.top || y > r.bottom) ? null : {x: x + scrollX, y: y + scrollY}; }
+sBox.addEventListener("wheel", e => { e.preventDefault(); const r = sBox.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, f = Math.exp(-e.deltaY * 0.0015);
+  sz.x = mx - (mx - sz.x) * f; sz.y = my - (my - sz.y) * f; sz.k *= f; applyS(); }, {passive: false});
+const ptrs = new Map(); let downAt = null;
+sBox.addEventListener("pointerdown", e => { sBox.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY}); downAt = {x: e.clientX, y: e.clientY, n: ptrs.size}; });
+sBox.addEventListener("pointermove", e => { if (!ptrs.has(e.pointerId)) return; const p = ptrs.get(e.pointerId);
+  if (ptrs.size === 1) { sz.x += e.clientX - p.x; sz.y += e.clientY - p.y; applyS(); }
+  else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d0 = Math.hypot(a.x - b.x, a.y - b.y); p.x = e.clientX; p.y = e.clientY;
+    const [c, d] = [...ptrs.values()], d1 = Math.hypot(c.x - d.x, c.y - d.y), r = sBox.getBoundingClientRect(), mx = (c.x + d.x) / 2 - r.left, my = (c.y + d.y) / 2 - r.top, f = d1 / (d0 || 1);
+    sz.x = mx - (mx - sz.x) * f; sz.y = my - (my - sz.y) * f; sz.k *= f; applyS(); return; }
+  p.x = e.clientX; p.y = e.clientY; });
+const up = e => { ptrs.delete(e.pointerId); if (e.type === "pointerup" && downAt && downAt.n === 1 && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 6) sheetTap(e); downAt = null; };
+sBox.addEventListener("pointerup", up); sBox.addEventListener("pointercancel", up); sBox.addEventListener("dblclick", fitS);
+
+// ---------- point visé sur la maquette
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function pick(ev){ const r = renderer.domElement.getBoundingClientRect(); ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, cam); return ray.intersectObjects(meshes.filter(m => m.visible), false)[0] || null; }
+function describe(hit){ const p = hit.point, m = hit.object.userData, X = p.x, Y = -p.z, Z = p.y;
+  const base = m.mat.replace(/_var\d+$/, ""), part = PARTS[m.mat] || PARTS[base] || (/Brique|Murs|Crepi/.test(base) ? "Mur (" + base.replace(/_/g, " ") + ")" : base);
+  return {X, Y, Z, part, obj: m.grp + "_" + m.mat, text: part + " · h " + Z.toFixed(2).replace(".", ",") + " m"}; }
+let downC = null;
+renderer.domElement.addEventListener("pointerdown", e => { downC = {x: e.clientX, y: e.clientY, t: performance.now()}; });
+renderer.domElement.addEventListener("pointerup", e => { if (!downC || Math.hypot(e.clientX - downC.x, e.clientY - downC.y) > 6) return; const h = pick(e); downC = null; if (!h) return;
+  const d = describe(h);
+  if (noteMode) { newNote({at: [d.X, d.Y, d.Z], obj: d.obj, where: d.part + ", h " + d.Z.toFixed(2) + " m"}); return; }
+  toast(d.text); });
+renderer.domElement.addEventListener("dblclick", e => { const h = pick(e); if (h) fly(cam.position.clone().add(h.point.clone().sub(controls.target)), h.point.clone()); });
+function sheetTap(ev){ const q = sheetXY(ev); if (!q) return; const s = SH[curSheet];
+  if (noteMode) { newNote({plan: {sheet: curSheet, x: q.X, y: q.Y}, where: s.name + (s.photo ? ", " + q.X.toFixed(0) + " % depuis la gauche / " + (-q.Y).toFixed(0) + " % depuis le haut" : ", x " + q.X.toFixed(2) + " / y " + q.Y.toFixed(2))}); return; }
+  toast(s.name + (s.photo ? " · " + q.X.toFixed(0) + " % / " + (-q.Y).toFixed(0) + " %" : " · x " + q.X.toFixed(2) + " / y " + q.Y.toFixed(2))); }
+
+// ---------- commentaires en brouillon, envoyés ensemble
+let notes = []; try { notes = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) {}
+function saveNotes(){ try { localStorage.setItem(KEY, JSON.stringify(notes)); } catch (e) {} renderMarks(); badge(); }
+function pendingCams(){ return (cams || []).filter(c => !c.sent); }
+function badge(){ const n = notes.length + pendingCams().length, b = $("nBadge"); b.hidden = !n; b.textContent = n; $("bSend").disabled = !n; }
+let noteMode = false, editing = null, pending = null;
+$("bNote").onclick = () => { noteMode = !noteMode; $("bNote").classList.toggle("on", noteMode); closeSheets();
+  toast(noteMode ? "Touchez l'endroit à commenter, sur la maquette ou sur un plan." : "Mode commentaire désactivé."); };
+function newNote(p){ pending = p; editing = null; $("nT").textContent = p.q ? "Réponse à la question " + p.q : "Nouveau commentaire"; $("nW").textContent = p.where || "";
+  $("nX").value = ""; $("nDel").hidden = true; openSheet($("mNote")); setTimeout(() => $("nX").focus(), 50); }
+function editNote(i){ editing = i; pending = null; const n = notes[i]; $("nT").textContent = "Commentaire " + (i + 1); $("nW").textContent = n.where || "";
+  $("nX").value = n.text; $("nDel").hidden = false; openSheet($("mNote")); }
+$("nOk").onclick = () => { const t = $("nX").value.trim(); if (!t) { $("nX").focus(); return; }
+  if (editing !== null) notes[editing].text = t; else notes.push(Object.assign({}, pending, {text: t, id: Date.now()}, (window.VERSIONS || []).length > 1 ? {ver: curVersion} : {}));
+  saveNotes(); closeSheets(); noteMode = false; $("bNote").classList.remove("on"); toast("Commentaire ajouté. Envoyez-les tous quand vous avez fini."); };
+$("nDel").onclick = () => { if (editing !== null) { notes.splice(editing, 1); saveNotes(); } closeSheets(); };
+$("nCancel").onclick = () => closeSheets();
+
+// ---------- envoi groupé à Claude
+let CM = null, CA = null, threads = [];
+function noteLine(n, i){ if (n.cam) return (i + 1) + ". " + (n.ver ? "[version " + n.ver + "] " : "") + "[cam:" + n.cam.pos.map(v => (+v).toFixed(2)).join(",") + ">" + n.cam.target.map(v => (+v).toFixed(2)).join(",") + "|" + n.cam.lens + "mm] Caméra de rendu — " + n.text;
+  const loc = n.at ? "pt:" + n.at.map(v => (+v).toFixed(2)).join(",") + (n.obj ? "|" + n.obj : "")
+    : "plan:" + n.plan.sheet + ":" + n.plan.x.toFixed(2) + "," + n.plan.y.toFixed(2) + " (" + (SH[n.plan.sheet] || {}).name + ")";
+  return (i + 1) + ". " + (n.ver ? "[version " + n.ver + "] " : "") + (n.q ? "[réponse question " + n.q + "] " : "") + "[" + loc + "] " + (n.where ? n.where + " — " : "") + n.text; }
+$("bSend").onclick = () => { const pc = pendingCams().length; $("sX").textContent = notes.length + " commentaire(s)" + (pc ? " et " + pc + " caméra(s)" : "") + " seront envoyés à Claude en un seul message : il les traitera ensemble et répondra dans le fil."; openSheet($("mSend")); };
+$("sCancel").onclick = () => closeSheets();
+$("sOk").onclick = async () => {
+  if (!CM || !CM.sendToClaude) { toast("L'envoi n'est pas disponible ici : ouvrez la page sur claude.ai."); return; }
+  try { const can = await CM.canSendToClaude(); if (can !== "available") { toast(can === "no_session" ? "Aucune conversation Claude ne peut recevoir l'envoi pour l'instant." : "L'envoi à Claude n'est pas disponible dans cette vue."); return; } } catch (e) {}
+  const pcs = pendingCams(), head = "Commentaires de la visionneuse (" + notes.length + (pcs.length ? " + " + pcs.length + " caméra(s)" : "") + "), à traiter ensemble :\n", chunks = []; let cur = head;
+  const lines = notes.map((n, i) => noteLine(n, i)).concat(pcs.map(c => camLine(c, cams.indexOf(c))));
+  lines.forEach(l0 => { const l = l0 + "\n"; if (new Blob([cur + l]).size > 3900) { chunks.push(cur); cur = "(suite)\n"; } cur += l; }); chunks.push(cur);
+  try { const anchor = await CM.anchorFor($("title"));
+    for (const c of chunks) await CM.sendToClaude({anchor, text: c});
+    notes = []; saveNotes(); pcs.forEach(c => c.sent = true); saveCams(); closeSheets(); toast("Envoyé à Claude. Sa réponse arrivera dans le fil de commentaires.");
+  } catch (e) { toast(e && e.code === "consent_required" ? "Autorisez la page à commenter, puis réessayez." : "L'envoi a échoué (" + (e && e.code || "erreur") + "). Vos commentaires sont gardés."); } };
+
+// ---------- questions de Claude
+const QS = window.QUESTIONS || []; let qCur = -1;
+const open_ = QS.filter(q => !q.done).length; $("qBadge").hidden = !open_; $("qBadge").textContent = open_; if (!QS.length) $("bQ").disabled = true;
+function openQ(i){ qCur = i; const q = QS[i]; $("qT").textContent = "Question " + (i + 1) + "/" + QS.length + (q.title ? " · " + q.title : "") + (q.done ? " (réglée)" : "");
+  $("qX").textContent = q.text; $("qAns").hidden = !!q.done; sheets.forEach(s => s.classList.toggle("open", s === $("mQ"))); syncTb();
+  if (q.at) { const v = M(...q.at); if (q.view && q.view !== "3d") view(q.view); else fly(v.clone().add(cam.position.clone().sub(controls.target).setLength(Math.max(5, size * .5))), v); }
+  if (q.plan && SH[q.plan.sheet]) { if (!document.body.classList.contains("split")) setSplit(true); setTimeout(() => showSheet(q.plan.sheet), 60); } }
+$("bQ").onclick = () => { if ($("mQ").classList.contains("open")) closeSheets(); else openQ(qCur < 0 ? Math.max(0, QS.findIndex(q => !q.done)) : qCur); };
+$("qNext").onclick = () => openQ((qCur + 1) % QS.length); $("qPrev").onclick = () => openQ((qCur - 1 + QS.length) % QS.length); $("qClose").onclick = closeSheets;
+$("qAns").onclick = () => { const q = QS[qCur]; newNote({q: qCur + 1, qid: q.id, at: q.at, plan: q.at ? undefined : q.plan, where: "Question " + (qCur + 1) + (q.title ? " · " + q.title : "")}); };
+
+// ---------- marqueurs (questions orange, brouillons bleus) sur la 3D et sur les planches
+const layer = $("layer"); let marks = [];
+function renderMarks(){ layer.innerHTML = ""; marks = [];
+  const add = (cls, label, onclick, at, plan) => { if (at) { const b = mkBtn(cls, label, onclick); marks.push({el: b, at}); }
+    if (plan) { const b = mkBtn(cls, label, onclick); marks.push({el: b, plan}); } };
+  QS.forEach((q, i) => add("mk q" + (q.done ? " done" : ""), "?" + (i + 1), () => openQ(i), q.at, q.plan));
+  notes.forEach((n, i) => n.cam ? add("mk c", "📷" + (i + 1), () => { fly(M(...n.cam.pos), M(...n.cam.target)); editNote(i); }, null, null)
+                               : add("mk n", String(i + 1), () => editNote(i), n.at, n.plan)); dirty = true; }
+function mkBtn(cls, label, onclick){ const b = document.createElement("button"); b.className = cls; b.textContent = label; b.setAttribute("aria-label", label);
+  b.onclick = e => { e.stopPropagation(); onclick(); }; layer.appendChild(b); return b; }
+function placeMarks(){ for (const m of marks) { const p = m.at ? toDoc(M(...m.at)) : sheetDoc(m.plan.sheet, m.plan.x, m.plan.y);
+  if (m.at && p) { const r = stage.getBoundingClientRect(); if (p.x - scrollX < r.left || p.x - scrollX > r.right || p.y - scrollY < r.top || p.y - scrollY > r.bottom) { m.el.style.display = "none"; continue; } }
+  m.el.style.display = p ? "block" : "none"; if (p) { m.el.style.left = (p.x - scrollX) + "px"; m.el.style.top = (p.y - scrollY) + "px"; } }
+  if (CA) { const map = {}; for (const t of threads) { const pm = /^plan:(\d+):(-?[\d.]+),(-?[\d.]+)/.exec(t.anchor || ""), qm = /^pt:(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)/.exec(t.anchor || "");
+      map[t.id] = pm ? sheetDoc(+pm[1], +pm[2], +pm[3]) : qm ? toDoc(M(+qm[1], +qm[2], +qm[3])) : null; } try { CA.placed(map); } catch (e) {} } }
+renderMarks(); badge();
+
+// ---------- commentaires de claude.ai (capability) : envoi groupé + épingles des fils existants
+(async () => { try { const c = await window.claude?.use?.("comments"); if (!c) return; CM = c;
+  if (c.customAnchors) CA = await c.customAnchors({ mode: on => { if (!on) threads = []; dirty = true; }, threads: l => { threads = l; dirty = true; },
+    reveal: id => { const t = threads.find(x => x.id === id), pm = t && /^plan:(\d+):/.exec(t.anchor || ""), qm = t && /^pt:(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)/.exec(t.anchor || "");
+      if (pm) { setSplit(true); showSheet(+pm[1]); } else if (qm) { const v = M(+qm[1], +qm[2], +qm[3]); fly(v.clone().add(cam.position.clone().sub(controls.target).setLength(Math.max(4, size * .45))), v); } } });
+} catch (e) {} })();
+
+// ---------- chargement de la maquette (et des autres versions du projet)
+const TITLE0 = $("title").textContent;
+let curModel = null, curVersion = (window.VERSIONS && window.VERSIONS[0] && window.VERSIONS[0].name) || null, firstLoad = true;
+function b64buf(s64){ const s = atob(s64 || ""), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; }
+function loadModel(s64){
+  try { new THREE.GLTFLoader().parse(b64buf(s64), "", g => {
+    if (curModel) { scene.remove(curModel); meshes.length = 0; }
+    const model = g.scene; curModel = model; scene.add(model);
+    model.traverse(o => { if (!o.isMesh) return; const nm = o.name || o.parent?.name || "", i = nm.indexOf("_");
+      o.userData.grp = i > 0 ? nm.slice(0, i) : nm; o.userData.mat = (o.material && o.material.name) || (i > 0 ? nm.slice(i + 1) : nm);
+      o.castShadow = !(o.userData.grp === "Abords" && /Pelouse|Voirie|Paves|Gravier/.test(o.userData.mat)); o.receiveShadow = true;
+      if (o.material && !o.geometry.attributes.normal) o.material.flatShading = true;
+      if (o.material) { o.material.side = THREE.DoubleSide; if (/^Vitrage/.test(o.userData.mat)) { o.material.transparent = true; o.material.depthWrite = false; } } meshes.push(o); });
+    ["tRoof", "tSite", "tGlass"].forEach(id => { const b_ = $(id); if (b_ && !b_.classList.contains("on")) { b_.classList.add("on"); b_.click(); } });
+    if (typeof applyCut === "function" && cutMode) applyCut();
+    if (!firstLoad) { $("load") && $("load").remove(); dirty = true; return; }
+    firstLoad = false;
+    const core = new THREE.Box3(); meshes.filter(m => m.userData.grp !== "Abords").forEach(m => core.expandByObject(m));
+    const box = core.isEmpty() ? new THREE.Box3().setFromObject(model) : core; box.getCenter(center); size = box.getSize(new THREE.Vector3()).length();
+    const sc = sun.shadow.camera; sc.left = sc.bottom = -size; sc.right = sc.top = size; sc.far = size * 6; sun.target.position.copy(center); scene.add(sun.target);
+    sun.position.copy(center).add(new THREE.Vector3(-size * .6, size, size * .7));
+    if (!meshes.some(m => m.userData.grp === "Abords")) { const gnd = new THREE.Mesh(new THREE.CircleGeometry(size * 2, 64), new THREE.MeshLambertMaterial({color: dark ? 0x2a3138 : 0xcfd6cc}));
+      gnd.rotation.x = -Math.PI / 2; gnd.position.y = box.min.y - 0.01; gnd.receiveShadow = true; scene.add(gnd); }
+    controls.maxDistance = size * 6; controls.minDistance = 0.5; $("load").remove(); resize();
+    cam.position.set(center.x - size, center.y + size * .6, center.z + size * 1.1); view("3d"); },
+  () => { if ($("load")) $("load").textContent = "La maquette n'a pas pu être chargée."; });
+  } catch (e) { if ($("load")) $("load").textContent = "La maquette n'a pas pu être chargée."; }
+}
+loadModel(window.MODEL_B64);
+// versions : boutons dans le menu Vues ; chaque version est chargée à la demande
+(function(){ const V = window.VERSIONS || []; if (V.length < 2) return;
+  const box_ = $("verBox"); box_.hidden = false; const grid = $("verGrid");
+  V.forEach(v => { const b_ = document.createElement("button"); b_.textContent = "Version " + v.name; b_.dataset.ver = v.name; if (v.name === curVersion) b_.classList.add("on"); grid.appendChild(b_);
+    b_.onclick = () => { if (v.name === curVersion) return; grid.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b_));
+      curVersion = v.name; $("title").textContent = TITLE0 + " — version " + v.name;
+      if (!v.file) { loadModel(window.MODEL_B64); return; }
+      if (window.MODEL_B64_V && window.MODEL_B64_V[v.name]) { loadModel(window.MODEL_B64_V[v.name]); return; }
+      toast("Chargement de la version " + v.name + "…"); const sc_ = document.createElement("script"); sc_.src = v.file;
+      sc_.onload = () => loadModel(window.MODEL_B64_V[v.name]); sc_.onerror = () => toast("La version " + v.name + " n'a pas pu être chargée."); document.head.appendChild(sc_); }; });
+  $("title").textContent = TITLE0 + " — version " + curVersion; })();
+controls.addEventListener("change", () => { dirty = true; });
+
+// ---------- coupes (comparer avec les plans et coupes du DXF) et mesure
+renderer.localClippingEnabled = true;
+const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1.2); let cutMode = null;
+function bounds(){ const b = new THREE.Box3(); meshes.filter(m => m.userData.grp !== "Abords").forEach(m => b.expandByObject(m)); return b; }
+function applyCut(){ const b = bounds(), r = +$("cutR").value / 1000;
+  if (cutMode === "h") { cutPlane.normal.set(0, -1, 0); cutPlane.constant = b.min.y + 0.05 + r * (b.max.y - b.min.y); }
+  else if (cutMode === "v") { cutPlane.normal.set(0, 0, 1); cutPlane.constant = -(b.min.z + r * (b.max.z - b.min.z)); }
+  meshes.forEach(m => { const mats = Array.isArray(m.material) ? m.material : [m.material];
+    mats.forEach(mt => { if (!mt) return; mt.clippingPlanes = cutMode ? [cutPlane] : null; mt.needsUpdate = true; }); });
+  $("tCutH").classList.toggle("on", cutMode === "h"); $("tCutV").classList.toggle("on", cutMode === "v"); $("cutR").hidden = !cutMode; dirty = true;
+  if (cutMode) { const hh = cutMode === "h" ? cutPlane.constant - b.min.y : null;
+    toast(cutMode === "h" ? "Coupe à " + hh.toFixed(2).replace(".", ",") + " m du sol" : "Coupe verticale : glissez le curseur"); } }
+$("tCutH").onclick = () => { cutMode = cutMode === "h" ? null : "h"; if (cutMode) $("cutR").value = 150; applyCut(); if (cutMode) view("dessus"); };
+$("tCutV").onclick = () => { cutMode = cutMode === "v" ? null : "v"; if (cutMode) $("cutR").value = 500; applyCut(); if (cutMode) view("droite"); };
+$("cutR").oninput = applyCut;
+let measA = null, measOn = false, measLine = null;
+$("tMeas").onclick = () => { measOn = !measOn; measA = null; $("tMeas").classList.toggle("on", measOn); closeSheets();
+  if (!measOn && measLine) { scene.remove(measLine); measLine = null; dirty = true; }
+  toast(measOn ? "Touchez deux points de la maquette." : "Mesure désactivée."); };
+renderer.domElement.addEventListener("pointerup", e => { if (!measOn) return; const h = pick(e); if (!h) return;
+  if (!measA) { measA = h.point.clone(); toast("Premier point posé, touchez le second."); return; }
+  const b_ = h.point.clone(), d = measA.distanceTo(b_), dz = Math.abs(b_.y - measA.y);
+  if (measLine) scene.remove(measLine);
+  measLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([measA, b_]), new THREE.LineBasicMaterial({color: 0xff3b30, depthTest: false}));
+  measLine.renderOrder = 999; scene.add(measLine); dirty = true;
+  toast("Distance " + d.toFixed(2).replace(".", ",") + " m · hauteur " + dz.toFixed(2).replace(".", ",") + " m"); measA = null; });
+// ---------- caméras de rendu : l'utilisateur cadre la vue, la pose, et l'envoie avec ses commentaires
+function toModel(v){ return [v.x, -v.z, v.y]; }
+function groundY(){ return M(0, 0, 0).y; }   // niveau 0,00 de la maquette
+// cadre du rendu 16:10 dessiné sur la vue, pour cadrer comme l'image finale
+function frameBox(){ const r = $("stage").getBoundingClientRect(); let w = r.width * 0.96, h = w / 1.6; if (h > r.height * 0.9) { h = r.height * 0.9; w = h * 1.6; }
+  return {r, w, h}; }
+function setLens(mm){ const {r, w} = frameBox(), th = 18 / mm, tv = th / ((r.width / r.height) * (w / r.width));
+  cam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tv)); cam.updateProjectionMatrix(); dirty = true; }
+function showFrame(on){ const f = $("frameG"); f.hidden = !on; document.body.classList.toggle("camon", on);
+  if (!on) { cam.fov = 40; cam.updateProjectionMatrix(); dirty = true; return; } setLens(28); const {r, w, h} = frameBox();
+  f.style.width = w + "px"; f.style.height = h + "px"; f.style.top = (r.top + r.height / 2) + "px"; f.style.left = (r.left + r.width / 2) + "px"; }
+addEventListener("resize", () => { if (!$("frameG").hidden) showFrame(true); });
+function camLens(){ const {r, w} = frameBox(), tv = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2), th = tv * (r.width / r.height) * (w / r.width);
+  return +(18 / th).toFixed(1); }   // objectif équivalent 24x36 pour la largeur du cadre
+// ---------- sauvegarde et liste des projets
+(function(){ const bx = $("saveBox"), links = [];
+  if (typeof window.HUB_URL === "string" && /^https:\/\//.test(window.HUB_URL)) links.push(["Mes projets", window.HUB_URL, false]);
+  if (typeof window.BACKUP_URL === "string" && /^\/_blob\/[0-9a-f]+$/.test(window.BACKUP_URL)) links.push(["Télécharger le dossier du projet", window.BACKUP_URL, true]);
+  if (!links.length) return; bx.style.display = "flex";
+  links.forEach(([t, u, dl]) => {
+    if (!dl) { const a = document.createElement("a"); a.textContent = t; a.href = u; a.className = "btnlink"; a.target = "_top"; bx.appendChild(a); return; }
+    const b = document.createElement("button"); b.textContent = t; b.className = "btnlink"; bx.appendChild(b);
+    b.onclick = async () => { try {
+        const dls = await window.claude?.use?.("downloads"); if (!dls) { toast("Le téléchargement n'est pas disponible dans cette vue."); return; }
+        toast("Préparation du dossier…"); const txt = (await (await fetch(u)).text()).trim(), bin = atob(txt), arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        await dls.save({filename: (TITLE0.split(" — ")[0] || "projet").replace(/[^\w\- ]+/g, "") + "_sauvegarde.zip", data: new Blob([arr], {type: "application/zip"})});
+      } catch (e) { toast("Le téléchargement n'a pas abouti."); } }; }); })();
+
+// ---------- caméras de rendu : la vue affichée devient la caméra ; bandeau du haut pour passer d'une caméra à l'autre
+const CKEY = KEY + ":cams"; var cams = []; try { cams = JSON.parse(localStorage.getItem(CKEY) || "[]"); } catch (e) {}
+(window.CAMERAS || []).forEach(c => { if (!cams.some(x => x.id === c.id)) cams.push(Object.assign({sent: true}, c)); });
+let camEdit = null;   // null : vue libre ; {id|null} : caméra affichée ou en création
+function saveCams(){ try { localStorage.setItem(CKEY, JSON.stringify(cams)); } catch (e) {} strip(); badge(); }
+function strip(){ const st = $("camStrip"); st.innerHTML = "";
+  cams.forEach((c, i) => { const b = document.createElement("button"); b.textContent = "📷 " + (c.name || "Vue " + (i + 1)) + (c.sent ? "" : " •");
+    b.className = camEdit && camEdit.id === c.id ? "on" : ""; b.onclick = () => openCam(c.id); st.appendChild(b); });
+  const add = document.createElement("button"); add.className = "add"; add.textContent = cams.length ? "＋" : "＋ Caméra de rendu"; add.setAttribute("aria-label", "Nouvelle caméra"); add.onclick = newCam; st.appendChild(add); }
+function camBar(on, c){ $("camBar").hidden = !on; $("tb").style.visibility = on ? "hidden" : ""; if (!on) return;
+  $("cName").value = c ? c.name || "" : ""; $("cDel").style.display = c ? "" : "none"; $("cSave").textContent = c ? "Mettre à jour" : "Enregistrer"; }
+function useLens(mm){ $("cLens").value = mm; $("cLv").textContent = Math.round(mm); setLens(mm); }
+function newCam(){ closeSheets();
+  // repart de la vue actuelle : même position et même focale que la caméra affichée (depuis la vue libre : focale de la dernière caméra, sinon 28 mm)
+  const last = cams.length ? cams[cams.length - 1].lens : 28;
+  const L = $("frameG").hidden ? last : +$("cLens").value;
+  camEdit = {id: null}; showFrame(true); useLens(L); camBar(true, null); strip();
+  toast("Cadrez la vue dans le rectangle (tourner, zoomer, déplacer), réglez la focale, puis Enregistrer."); }
+function openCam(id){ const c = cams.find(x => x.id === id); if (!c) return; closeSheets(); camEdit = {id};
+  showFrame(true); useLens(c.lens); fly(M(...c.pos), M(...c.target)); camBar(true, c); strip(); }
+function freeView(){ camEdit = null; showFrame(false); camBar(false); strip(); }
+$("cLens").oninput = () => useLens(+$("cLens").value);
+$("cEye").onclick = () => { const g = groundY(), d = controls.target.clone().sub(cam.position); d.y = 0; if (d.length() < 0.1) d.set(0, 0, -1);
+  const pos = cam.position.clone(); pos.y = g + 1.6; const tgt = pos.clone().add(d.setLength(Math.max(8, d.length()))); tgt.y = g + 1.6; fly(pos, tgt); };
+$("cSave").onclick = () => { const data = {pos: toModel(cam.position), target: toModel(controls.target), lens: +(+$("cLens").value).toFixed(0), name: $("cName").value.trim()};
+  if (camEdit && camEdit.id) { Object.assign(cams.find(x => x.id === camEdit.id), data, {sent: false}); toast("Caméra mise à jour."); }
+  else { const id = "c" + Date.now(); if (!data.name) data.name = "Vue " + (cams.length + 1); cams.push(Object.assign({id, sent: false}, data)); camEdit = {id}; toast("Caméra enregistrée. Elle partira avec le bouton Envoyer."); }
+  saveCams(); camBar(true, cams.find(x => x.id === camEdit.id)); };
+$("cDel").onclick = () => { if (!camEdit || !camEdit.id) return; cams = cams.filter(x => x.id !== camEdit.id); saveCams(); freeView(); toast("Caméra supprimée."); };
+$("cFree").onclick = freeView;
+function camLine(c, i){ return "C" + (i + 1) + ". [cam:" + c.pos.map(v => (+v).toFixed(2)).join(",") + ">" + c.target.map(v => (+v).toFixed(2)).join(",") + "|" + c.lens + "mm] Caméra de rendu — " + (c.name || ""); }
+strip();
+(function loop(){ requestAnimationFrame(loop); if (anim) anim(); controls.update(); renderer.render(scene, cam); if (dirty || anim) { placeMarks(); dirty = false; } })();
+resize();
+}
+</script>
+</body>
+</html>
+"""
+
+def slim_glb(data):
+    """Allège le GLB pour la visionneuse (téléphone) : sans normales (ombrage à facettes recalculé par la visionneuse,
+    juste pour des faces planes) et textures PNG opaques passées en JPEG. Le GLB livré, lui, reste complet."""
+    import struct, io
+    from PIL import Image
+    try:
+        jl = struct.unpack("<I", data[12:16])[0]; j = json.loads(data[20:20 + jl])
+        o2 = 20 + jl; bl = struct.unpack("<I", data[o2:o2 + 4])[0]; binb = data[o2 + 8:o2 + 8 + bl]
+        drop = set()
+        for m in j.get("meshes", []):
+            for pr in m.get("primitives", []):
+                n = pr.get("attributes", {}).pop("NORMAL", None)
+                if n is not None: drop.add(n)
+        repl = {}
+        for im in j.get("images", []):
+            if im.get("mimeType") == "image/png" and "bufferView" in im:
+                bv = j["bufferViews"][im["bufferView"]]; raw = binb[bv.get("byteOffset", 0):bv.get("byteOffset", 0) + bv["byteLength"]]
+                pim = Image.open(io.BytesIO(raw))
+                if pim.mode in ("RGBA", "LA") and min(pim.getchannel("A").getextrema()) < 255: continue
+                buf = io.BytesIO(); pim.convert("RGB").save(buf, "JPEG", quality=85); repl[im["bufferView"]] = buf.getvalue(); im["mimeType"] = "image/jpeg"
+        if drop:   # retire les accesseurs des normales et renumérote les autres
+            keep = [i_ for i_ in range(len(j.get("accessors", []))) if i_ not in drop]; amap = {o_: n_ for n_, o_ in enumerate(keep)}
+            j["accessors"] = [j["accessors"][i_] for i_ in keep]
+            for m in j.get("meshes", []):
+                for pr in m.get("primitives", []):
+                    pr["attributes"] = {k_: amap[v_] for k_, v_ in pr.get("attributes", {}).items()}
+                    if "indices" in pr: pr["indices"] = amap[pr["indices"]]
+            drop = set()
+        used = {acc.get("bufferView") for i_, acc in enumerate(j.get("accessors", [])) if i_ not in drop}
+        used |= {im.get("bufferView") for im in j.get("images", [])}
+        newbin = bytearray(); remap = {}; views = []
+        for i_, bv in enumerate(j["bufferViews"]):
+            if i_ not in used: continue
+            chunk = repl.get(i_) or binb[bv.get("byteOffset", 0):bv.get("byteOffset", 0) + bv["byteLength"]]
+            while len(newbin) % 4: newbin.append(0)
+            nb = dict(bv); nb["byteOffset"] = len(newbin); nb["byteLength"] = len(chunk); newbin += chunk
+            remap[i_] = len(views); views.append(nb)
+        while len(newbin) % 4: newbin.append(0)
+        j["bufferViews"] = views
+        for acc in j.get("accessors", []):
+            if "bufferView" in acc: acc["bufferView"] = remap.get(acc["bufferView"], 0)
+        for im in j.get("images", []):
+            if "bufferView" in im: im["bufferView"] = remap[im["bufferView"]]
+        j["buffers"] = [{"byteLength": len(newbin)}]
+        js = json.dumps(j, separators=(",", ":")).encode()
+        while len(js) % 4: js += b" "
+        total = 12 + 8 + len(js) + 8 + len(newbin)
+        return (struct.pack("<III", 0x46546C67, 2, total) + struct.pack("<II", len(js), 0x4E4F534A) + js
+                + struct.pack("<II", len(newbin), 0x004E4942) + bytes(newbin))
+    except Exception as e:
+        print("allègement du GLB impossible, GLB complet utilisé :", e); return data
+
+def cmd_viewer(a):
+    """Écrit index.html + model.js (GLB en base64) : à publier avec publish_files, puis déclarer
+    capabilities {"comments": {"customAnchors": true}} pour épingler des commentaires sur la maquette."""
+    import base64
+    os.makedirs(a.out, exist_ok=True)
+    b64 = base64.b64encode(slim_glb(open(a.glb, "rb").read())).decode()
+    open(os.path.join(a.out, "model.js"), "w").write('window.MODEL_B64="' + b64 + '";\n')
+    import re as _re
+    vers = [{"name": a.base_name, "file": None}]
+    for spec in a.variant:
+        nm, _, path = spec.partition("=")
+        fn = "model_" + _re.sub(r"[^A-Za-z0-9_-]", "_", nm) + ".js"
+        vb = base64.b64encode(slim_glb(open(path, "rb").read())).decode()
+        open(os.path.join(a.out, fn), "w").write('window.MODEL_B64_V=window.MODEL_B64_V||{};window.MODEL_B64_V[' + json.dumps(nm) + ']="' + vb + '";\n')
+        vers.append({"name": nm, "file": fn})
+    extra_js = ""
+    if getattr(a, "backup", None): extra_js += "window.BACKUP_URL=" + json.dumps(a.backup) + ";"
+    if getattr(a, "hub", None): extra_js += "window.HUB_URL=" + json.dumps(a.hub) + ";"
+    open(os.path.join(a.out, "variants.js"), "w").write(extra_js + "window.VERSIONS=" + json.dumps(vers if len(vers) > 1 else [], ensure_ascii=False).replace("<", "\\u003c") + ";\n")
+    t = a.title.replace("&", "&amp;").replace("<", "&lt;").replace('"', "&quot;")
+    sheets = []
+    if a.sheets and os.path.exists(a.sheets):
+        for sh in json.load(open(a.sheets)):
+            from PIL import Image
+            import io
+            im = Image.open(sh["file"]).convert("RGB"); im.thumbnail((2400, 2400)); buf = io.BytesIO(); im.save(buf, "JPEG", quality=86)
+            e_ = {"name": sh["name"], "view": sh.get("view"), "clip": sh.get("clip"),
+                  "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()}
+            if sh.get("overlay") and os.path.exists(sh["overlay"]):
+                ov = Image.open(sh["overlay"]).convert("RGBA"); ov.thumbnail((2400, 2400)); b2 = io.BytesIO(); ov.save(b2, "PNG", optimize=True)
+                e_["overlay"] = "data:image/png;base64," + base64.b64encode(b2.getvalue()).decode()
+            sheets.append(e_)
+    if getattr(a, "photos", None) and os.path.exists(a.photos):
+        # photos du terrain nu ou du bâtiment existant : mêmes feuilles que les plans, repérées en % de l'image
+        # (clip [0,-100,100,0] → un commentaire « plan:k:X,Y » donne X = % depuis la gauche, -Y = % depuis le haut)
+        from PIL import Image, ImageOps
+        import io
+        for ph in json.load(open(a.photos)):
+            im = ImageOps.exif_transpose(Image.open(ph["file"])).convert("RGB"); im.thumbnail((2000, 2000))
+            buf = io.BytesIO(); im.save(buf, "JPEG", quality=84)
+            kind = {"terrain": "terrain nu", "existant": "existant"}.get(ph.get("kind"), ph.get("kind") or "photo")
+            sheets.append({"name": "Photo " + kind + " — " + ph.get("name", os.path.basename(ph["file"])), "view": ph.get("view"),
+                           "clip": [0, -100, 100, 0], "photo": True,
+                           "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()})
+    open(os.path.join(a.out, "sheets.js"), "w").write("window.SHEETS=" + json.dumps(sheets, ensure_ascii=False).replace("<", "\\u003c") + ";\n")
+    qs = json.load(open(a.questions)) if a.questions and os.path.exists(a.questions) else []
+    open(os.path.join(a.out, "questions.js"), "w").write("window.QUESTIONS=" + json.dumps(qs, ensure_ascii=False).replace("<", "\\u003c") + ";\n")
+    open(os.path.join(a.out, "index.html"), "w").write(VIEWER_HTML.replace("__TITLE__", t))
+    print(json.dumps({"index": os.path.join(a.out, "index.html"), "model": os.path.join(a.out, "model.js"),
+                      "taille_mo": round(len(b64) / 1e6, 1)}))
+
+def cmd_cams(a):
+    """Caméras posées par l'utilisateur dans la visionneuse ([cam:x,y,z>tx,ty,tz|28mm] dans ses commentaires) → JSON pour --beauty."""
+    import re
+    txt = open(a.text).read() if os.path.exists(a.text) else a.text
+    out = json.load(open(a.out)) if os.path.exists(a.out) else {}
+    cams = []
+    for i, m in enumerate(re.finditer(r"\[cam:(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)>(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)\|([\d.]+)mm\]\s*(?:Caméra de rendu\s*—\s*)?([^\n]*)", txt)):
+        v = [float(g) for g in m.groups()[:7]]
+        cams.append({"name": f"cam{i + 1}", "pos": v[:3], "target": v[3:6], "lens": v[6], "note": m.group(8).strip()})
+    out["cameras"] = cams
+    json.dump(out, open(a.out, "w"), ensure_ascii=False, indent=1)
+    print(json.dumps(out, ensure_ascii=False, indent=1))
+
+# ----------------------------------------------------------------- sauvegarde du projet
+def project_files(cfg_path):
+    """Fichiers qui suffisent à refaire tout le projet : config, plans sources, textures, photos, questions, caméras.
+    Les sorties (GLB, FBX, rendus) n'y sont pas : elles se recalculent."""
+    base = os.path.dirname(os.path.abspath(cfg_path)); cfg = json.load(open(cfg_path)); out = {os.path.basename(cfg_path)}
+    def add(p_):
+        if p_ and isinstance(p_, str) and not os.path.isabs(p_) and os.path.exists(os.path.join(base, p_)): out.add(p_)
+    add(cfg.get("source"))
+    for lv in cfg.get("levels", []): add(lv.get("source"))
+    def walk(o):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if k in ("texture_file", "file", "source", "photo") and isinstance(v, str): add(v)
+                else: walk(v)
+        elif isinstance(o, list):
+            for v in o: walk(v)
+    walk(cfg)
+    for extra in ("questions.json", "photos.json", "cameras_rendu.json", "fiche.md", "materiaux_client.md"):
+        add(extra)
+    if os.path.exists(os.path.join(base, "photos.json")):
+        for ph in json.load(open(os.path.join(base, "photos.json"))): add(ph.get("file"))
+    for d in ("photos", "textures_client"):
+        if os.path.isdir(os.path.join(base, d)):
+            for f in os.listdir(os.path.join(base, d)): out.add(os.path.join(d, f))
+    return base, sorted(out)
+
+def cmd_pack(a):
+    """Paquet de sauvegarde : zip des fichiers du projet, en morceaux base64 de 3 Mo (texte), à déposer comme assets
+    de l'artifact du projet ; read_asset les relit dans une autre conversation (4 Mo au plus par lecture)."""
+    import zipfile, io, base64, hashlib, time
+    base, files = project_files(a.config)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for f in files: z.write(os.path.join(base, f), f)
+        z.writestr("_sauvegarde.json", json.dumps({"date": time.strftime("%Y-%m-%d %H:%M"), "fichiers": files, "config": os.path.basename(a.config)}, ensure_ascii=False, indent=1))
+    raw = buf.getvalue(); b64 = base64.b64encode(raw).decode(); n = 3_000_000
+    os.makedirs(a.out, exist_ok=True); parts = []
+    for i in range(0, len(b64), n):
+        fn = os.path.join(a.out, f"projet_{i // n + 1:02d}.b64.txt"); open(fn, "w").write(b64[i:i + n]); parts.append(fn)
+    man = {"parties": [os.path.basename(p_) for p_ in parts], "sha256": hashlib.sha256(raw).hexdigest(), "taille_zip": len(raw), "fichiers": files}
+    json.dump(man, open(os.path.join(a.out, "sauvegarde.json"), "w"), ensure_ascii=False, indent=1)
+    print(json.dumps({"parties": parts, "zip_mo": round(len(raw) / 1e6, 2), "fichiers": len(files)}, ensure_ascii=False))
+
+def cmd_unpack(a):
+    """Reconstitue le dossier du projet à partir des morceaux base64 relus (dans l'ordre)."""
+    import zipfile, io, base64
+    b64 = "".join(open(p_).read().strip() for p_ in a.parts)
+    os.makedirs(a.out, exist_ok=True)
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(b64))) as z:
+        for m in z.namelist():
+            if m.startswith("/") or ".." in m.split("/"): continue   # pas de chemin hors du dossier
+            z.extract(m, a.out)
+        print(z.read("_sauvegarde.json").decode())
+
+# ----------------------------------------------------------------- main
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sp = ap.add_subparsers(dest="cmd", required=True)
+    p = sp.add_parser("inspect"); p.add_argument("plan"); p.add_argument("--out", default="inspection")
+    p.add_argument("--clip", nargs=4); p.add_argument("--layers"); p.add_argument("--unit", choices=list(UNIT_NAMES))
+    p = sp.add_parser("pdf2dxf"); p.add_argument("pdf"); p.add_argument("--scale", type=float, required=True)
+    p.add_argument("--page", type=int, default=1); p.add_argument("--out")
+    p = sp.add_parser("build"); p.add_argument("config"); p.add_argument("--phase", choices=PHASES)
+    p.add_argument("--variant", help="nom d'une version de \"variants\" (sortie dans <out_dir>/version_<nom>)")
+    p = sp.add_parser("blender"); p.add_argument("--glb", required=True); p.add_argument("--fbx")
+    p.add_argument("--blend"); p.add_argument("--engine", choices=["cycles", "eevee"]); p.add_argument("--beauty", help="rendu soigné ; facultatif : fichier JSON (soleil, caméras, exposition)"); p.add_argument("--tris", action="store_true", help="garder le maillage triangulé brut"); p.add_argument("--render"); p.add_argument("--cams"); p.add_argument("--elevations")
+    p.add_argument("--samples", type=int, default=24); p.add_argument("--size", default="1200x800")
+    p = sp.add_parser("viewer"); p.add_argument("--glb", required=True); p.add_argument("--title", default="Maquette 3D")
+    p.add_argument("--out", default="visionneuse"); p.add_argument("--sheets", help="planches/planches.json produit par build")
+    p.add_argument("--variant", action="append", default=[], metavar="NOM=GLB", help="autre version du projet, à comparer dans la visionneuse (répétable)")
+    p.add_argument("--backup", help="url /_blob/<id> de la sauvegarde (bouton de téléchargement)"); p.add_argument("--hub", help="lien vers la page « Mes projets 3D »")
+    p.add_argument("--base-name", default="A", help="nom de la version principale (--glb)")
+    p.add_argument("--photos", help="photos.json : [{file, name, kind: existant|terrain, view: avant|arriere|gauche|droite}]")
+    p.add_argument("--questions", help="questions.json : [{id, title, text, at:[x,y,z] (maquette), view, plan:{sheet, x, y} (dessin)}]")
+    p = sp.add_parser("pack"); p.add_argument("config"); p.add_argument("--out", default="sauvegarde")
+    p = sp.add_parser("unpack"); p.add_argument("parts", nargs="+"); p.add_argument("--out", default="projet")
+    p = sp.add_parser("cams"); p.add_argument("text", help="texte des commentaires (ou fichier)"); p.add_argument("--out", default="cameras_rendu.json")
+    a = ap.parse_args()
+    {"inspect": cmd_inspect, "pdf2dxf": cmd_pdf2dxf, "build": cmd_build, "blender": cmd_blender, "viewer": cmd_viewer, "cams": cmd_cams, "pack": cmd_pack, "unpack": cmd_unpack}[a.cmd](a)
+
+if __name__ == "__main__":
+    main()
