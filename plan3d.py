@@ -2125,6 +2125,23 @@ def beauty_render(objs, a):
                 try: m.surface_render_method = "DITHERED"
                 except Exception: pass
     # pelouse procédurale (si pas d'abords)
+    for i_, pr in enumerate(B.get("proxies") or []):   # repères de mise en scène (volumes simples que Krea remplace)
+        def _mat(nm, col):
+            mt = bpy.data.materials.get(nm) or bpy.data.materials.new(nm); mt.use_nodes = True; mt.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*col, 1); return mt
+        gx, gy, rot = pr["x"], pr["y"], math.radians(pr.get("r", 0)); parts = []
+        zb = pr.get("z", 0) + (min(0.0, mn.z) if not any(o.name.startswith("Abords") for o in objs) else 0.0)   # posés sur le sol du rendu
+        if pr["t"] == "arbre": parts = [("cyl", (0.18, 2.2), (0, 0, 1.1), (0.27, 0.17, 0.08)), ("sph", 1.8, (0, 0, 3.6), (0.18, 0.33, 0.1))]
+        elif pr["t"] == "arbuste": parts = [("sph", 0.6, (0, 0, 0.55), (0.2, 0.38, 0.12))]
+        elif pr["t"] == "haie": parts = [("box", (2, 0.6, 1.6), (0, 0, 0.8), (0.14, 0.28, 0.09))]
+        elif pr["t"] == "voiture": parts = [("box", (4.4, 1.8, 0.8), (0, 0, 0.55), (0.3, 0.31, 0.33)), ("box", (2.4, 1.6, 0.65), (-0.2, 0, 1.3), (0.22, 0.23, 0.25))]
+        elif pr["t"] == "personne": parts = [("cyl", (0.21, 1.45), (0, 0, 0.72), (0.3, 0.31, 0.33)), ("sph", 0.14, (0, 0, 1.6), (0.3, 0.31, 0.33))]
+        elif pr["t"] == "velo": parts = [("box", (1.7, 0.12, 1.0), (0, 0, 0.5), (0.3, 0.31, 0.33))]
+        for kind, dim, off, col in parts:
+            ox, oy, oz = off; cx_, sx_ = math.cos(rot), math.sin(rot); px_, py_ = gx + ox * cx_ - oy * sx_, gy + ox * sx_ + oy * cx_
+            if kind == "cyl": bpy.ops.mesh.primitive_cylinder_add(radius=dim[0], depth=dim[1], location=(px_, py_, zb + oz))
+            elif kind == "sph": bpy.ops.mesh.primitive_uv_sphere_add(radius=dim, location=(px_, py_, zb + oz))
+            else: bpy.ops.mesh.primitive_cube_add(size=1, location=(px_, py_, zb + oz)); bpy.context.object.scale = dim
+            bpy.context.object.rotation_euler[2] = rot; bpy.context.object.data.materials.append(_mat(f"Repere_{pr['t']}", col))
     if transparent:   # incrustation dans une photo : fond transparent, le sol ne garde que les ombres
         sc.render.film_transparent = True
         sc.render.image_settings.file_format = "PNG"; sc.render.image_settings.color_mode = "RGBA"
@@ -2337,7 +2354,7 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
 <button id="bSun" aria-label="Soleil">☀</button>
 <div id="sunBar" hidden>
   <div class="row"><input type="date" id="sunDate" aria-label="Date"><button id="sunNow">Maintenant</button><button id="sunNeutral" title="Revenir à la lumière neutre">Neutre</button><button id="sunClose" aria-label="Fermer">✕</button></div>
-  <div class="row"><b id="sunH" style="width:54px;font-size:13px">15 h 00</b><input type="range" id="sunHr" min="5" max="22" step="0.25" value="15" aria-label="Heure"></div>
+  <div class="row"><button id="sunPlay" aria-label="Animer la journée" style="min-width:42px">▶</button><b id="sunH" style="width:54px;font-size:13px">15 h 00</b><input type="range" id="sunHr" min="5" max="22" step="0.25" value="15" aria-label="Heure"></div>
   <div id="sunLbl"></div></div>
 <div class="hint" style="top:calc(116px + env(safe-area-inset-top))">Soleil</div><div class="hint" style="top:calc(54px + env(safe-area-inset-top))" id="hintN">Nord</div>
 <div id="clientTag">Présentation</div>
@@ -2359,6 +2376,7 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
   <div class="tools"><h2 style="margin-top:10px">Outils</h2><div class="grid">
   <button id="tCutH">Coupe horizontale</button><button id="tCutV">Coupe verticale</button><button id="tMeas">Mesurer</button></div>
   <div class="row" style="margin-top:6px"><button id="tMat">🎨 Essayer des matériaux</button><button id="tShot">📷 Image de la vue</button></div>
+  <div class="row" style="margin-top:6px"><button id="tProps">🌳 Mise en scène (arbres, voitures, personnes)</button></div>
   <div class="row" style="margin-top:6px"><button id="tBatch">🎬 Rendus en lot (plusieurs caméras et versions)</button></div>
   <div class="row" style="margin-top:6px"><button id="tClient">🤝 Lien de présentation pour le client</button></div></div>
 
@@ -2405,6 +2423,12 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
   <h2 style="margin-top:10px">Essai en cours</h2><div id="mtList" class="small">Rien de changé pour l'instant.</div>
   <div class="row"><button id="mtCmp">👁 Original</button><button id="mtAll">↺ Tout annuler</button></div>
   <div class="row" style="position:sticky;bottom:-10px;background:var(--bar);padding:6px 0 2px"><button id="mtSave" class="pri">Créer une version avec cet essai</button><button id="mtClose">Fermer</button></div></div>
+
+<div class="sheet" id="mProps" role="dialog"><h2 style="font-size:14px;opacity:1">Mise en scène</h2>
+  <div class="small">Choisissez un élément puis touchez le sol pour le poser. Les rendus Blender les montrent en volumes simples, et Krea les remplace par de vrais arbres, voitures, personnes.</div>
+  <div class="grid" id="prT"></div>
+  <div class="row" style="margin-top:6px"><button id="prDel">🗑 Retirer (touchez un élément)</button><button id="prClr">Tout retirer</button></div>
+  <div class="small" id="prN"></div><div class="row"><button id="prOk" class="pri">Terminé</button></div></div>
 
 <div class="sheet" id="mProj" role="dialog"><h2 style="font-size:14px;opacity:1">Projets de l'Atelier</h2><div id="pjList"></div>
   <div class="small">Un nouveau projet ? Envoie-moi ses plans dans une conversation : je l'ajoute ici.</div></div>
@@ -2505,7 +2529,7 @@ function toDoc(v){ const p = v.clone().project(cam); if (p.z > 1 || Math.abs(p.x
   const r = renderer.domElement.getBoundingClientRect(); return {x: r.left + (p.x + 1) / 2 * r.width + scrollX, y: r.top + (1 - p.y) / 2 * r.height + scrollY}; }
 
 // ---------- feuilles (menus) : une seule ouverte à la fois
-const sheets = ["mViews", "mQ", "mNote", "mSend", "mKrea", "mBatch", "mProj", "mNotes", "mMat"].map($);
+const sheets = ["mViews", "mQ", "mNote", "mSend", "mKrea", "mBatch", "mProj", "mNotes", "mMat", "mProps"].map($);
 function openSheet(el){ sheets.forEach(s => s.classList.toggle("open", s === el && !el.classList.contains("open"))); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
 function closeSheets(){ if (typeof micStop === "function") micStop(); sheets.forEach(s => s.classList.remove("open")); document.body.classList.remove("krea"); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
 function syncTb(){ $("bViews").classList.toggle("on", $("mViews").classList.contains("open")); $("bQ").classList.toggle("on", $("mQ").classList.contains("open"));
@@ -2564,7 +2588,7 @@ function describe(hit){ const p = hit.point, m = hit.object.userData, X = p.x, Y
   return {X, Y, Z, part, obj: m.grp + "_" + m.mat, text: part + " · h " + Z.toFixed(2).replace(".", ",") + " m"}; }
 let downC = null;
 renderer.domElement.addEventListener("pointerdown", e => { downC = {x: e.clientX, y: e.clientY, t: performance.now()}; });
-renderer.domElement.addEventListener("pointerup", e => { if (ptMode || (typeof MAT !== "undefined" && MAT.on && $("mMat").classList.contains("open"))) { downC = null; return; } if (!downC || Math.hypot(e.clientX - downC.x, e.clientY - downC.y) > 6) return; const h = pick(e); downC = null; if (!h) return;
+renderer.domElement.addEventListener("pointerup", e => { if (ptMode || (typeof MAT !== "undefined" && MAT.on && $("mMat").classList.contains("open")) || (typeof PRMODE !== "undefined" && PRMODE && $("mProps").classList.contains("open"))) { downC = null; return; } if (!downC || Math.hypot(e.clientX - downC.x, e.clientY - downC.y) > 6) return; const h = pick(e); downC = null; if (!h) return;
   const d = describe(h);
   if (noteMode) { newNote({at: [d.X, d.Y, d.Z], obj: d.obj, where: d.part + ", h " + d.Z.toFixed(2) + " m"}); return; }
   toast(d.text); });
@@ -3063,7 +3087,7 @@ $("bOk").onclick = async () => {
   cams.filter(c => BT.cams.has(c.id)).forEach(c => V.forEach(v => {
     const photo = BT.type === "krea" && BT.photo && c.photo != null && SH[c.photo];
     const prm = ["id=" + c.id, "nom=" + (c.name || ""), "type=" + BT.type, "mode=" + (photo ? "photo" : "batiment"), photo ? "photo=" + c.photo + ":" + SH[c.photo].name.replace(/[;\]]/g, " ") : null,
-      "ambiance=" + (photo ? "photo" : BT.amb), "soleil=" + (SUN.real ? sunMoment() : "ambiance"), "cadre=" + (c.ar || 1.6).toFixed(3), v ? "version=" + v : null].filter(Boolean).join("; ");
+      "ambiance=" + (photo ? "photo" : BT.amb), "soleil=" + (SUN.real ? sunMoment() : "ambiance"), "cadre=" + (c.ar || 1.6).toFixed(3), v ? "version=" + v : null, propsParam()].filter(Boolean).join("; ");
     lines.push("K. [krea:cam:" + c.pos.map(x => (+x).toFixed(2)).join(",") + ">" + c.target.map(x => (+x).toFixed(2)).join(",") + "|" + c.lens + "mm] " + prm); }));
   const parts = []; let cur = [];
   lines.forEach(l => { if ((cur.join("\n") + l).length > 3500) { parts.push(cur); cur = []; } cur.push(l); }); parts.push(cur);
@@ -3204,6 +3228,47 @@ function orthoSet(on){ const t = controls.target, d = cam.position.clone().sub(t
   else if (!on && ORTHO) { const k = Math.tan(Math.PI / 360) / Math.tan(ORTHO.fov * Math.PI / 360); cam.fov = ORTHO.fov; cam.position.copy(t).add(d.setLength(dist * k)); cam.far = 2000; controls.maxDistance = ORTHO.maxD; ORTHO = null; }
   cam.updateProjectionMatrix(); $("tOrtho").classList.toggle("on", !!ORTHO); dirty = true; }
 $("tOrtho").onclick = () => { orthoSet(!ORTHO); toast(ORTHO ? "Vue orthographique : choisissez Avant, Arrière, Gauche ou Droite pour une façade sans perspective." : "Perspective normale."); };
+
+// ---------- soleil animé sur la journée
+var SUNANIM = null;
+$("sunPlay").onclick = () => { if (SUNANIM) { cancelAnimationFrame(SUNANIM.r); SUNANIM = null; $("sunPlay").textContent = "▶"; return; }
+  if (SUN.hr >= 21.5) SUN.hr = 6; SUN.real = true; $("sunPlay").textContent = "⏸"; let last = performance.now();
+  const step = t => { const dt = (t - last) / 1000; last = t; SUN.hr = Math.min(21.75, SUN.hr + dt * 1.4); applySun();   // ~11 s pour une journée
+    if (SUN.hr >= 21.75) { SUNANIM = null; $("sunPlay").textContent = "▶"; return; } SUNANIM.r = requestAnimationFrame(step); };
+  SUNANIM = {r: requestAnimationFrame(step)}; };
+
+// ---------- mise en scène : repères arbre, haie, voiture, personne (posés sur le sol, repris par Blender et Krea)
+var PROPS = [], PRMODE = null, PRG = new THREE.Group(); scene.add(PRG);
+const PRT = {arbre: ["🌳", "Arbre"], arbuste: ["🌿", "Arbuste"], haie: ["🟩", "Haie (2 m)"], voiture: ["🚗", "Voiture"], personne: ["🧍", "Personne"], velo: ["🚲", "Vélo"]};
+Object.entries(PRT).forEach(([k, [ic, t]]) => { const b = document.createElement("button"); b.textContent = ic + " " + t; b.dataset.k = k; b.onclick = () => { PRMODE = PRMODE === k ? null : k; prSync(); }; $("prT").appendChild(b); });
+const PRKEY = KEY + ":scene";
+try { PROPS = JSON.parse(localStorage.getItem(PRKEY) || "[]"); } catch (e) {}
+function prMesh(p){ const g = new THREE.Group(), m = (c) => new THREE.MeshStandardMaterial({color: c, roughness: .85}), add = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = true; g.add(o); };
+  if (p.t === "arbre") { add(new THREE.CylinderGeometry(.15, .2, 2.2, 8), m(0x6b4a2e), 0, 1.1, 0); add(new THREE.SphereGeometry(1.8, 14, 10), m(0x5c8a3a), 0, 3.6, 0); }
+  else if (p.t === "arbuste") add(new THREE.SphereGeometry(.6, 12, 8), m(0x6a9a45), 0, .55, 0);
+  else if (p.t === "haie") add(new THREE.BoxGeometry(2, 1.6, .6), m(0x4d7a35), 0, .8, 0);
+  else if (p.t === "voiture") { add(new THREE.BoxGeometry(4.4, .8, 1.8), m(0x8d939b), 0, .6, 0); add(new THREE.BoxGeometry(2.4, .65, 1.6), m(0x6b7178), -.2, 1.3, 0); }
+  else if (p.t === "personne") { add(new THREE.CylinderGeometry(.2, .22, 1.45, 10), m(0x8a8f96), 0, .72, 0); add(new THREE.SphereGeometry(.14, 10, 8), m(0x8a8f96), 0, 1.6, 0); }
+  else if (p.t === "velo") add(new THREE.BoxGeometry(1.7, 1, .12), m(0x8a8f96), 0, .5, 0);
+  const v = M(p.x, p.y, p.z || 0); g.position.copy(v); g.rotation.y = (p.r || 0) * Math.PI / 180; g.userData.prop = p; return g; }
+function prDraw(){ PRG.clear(); PROPS.forEach(p => PRG.add(prMesh(p))); dirty = true; $("prN").textContent = PROPS.length ? PROPS.length + " élément(s) posé(s)." : ""; }
+async function prSave(){ try { localStorage.setItem(PRKEY, JSON.stringify(PROPS)); } catch (e) {} if (DB) { try { await DB.doc(COLP + "scene/props").set({items: PROPS}); } catch (e) {} } }
+function prSync(){ document.querySelectorAll("#prT button").forEach(b => b.classList.toggle("on", b.dataset.k === PRMODE)); $("prDel").classList.toggle("on", PRMODE === "del"); }
+function propsParam(){ return PROPS.length ? "scene=" + PROPS.map(p => p.t + ":" + p.x.toFixed(2) + "," + p.y.toFixed(2) + (p.r ? "," + Math.round(p.r) : "")).join("|") : null; }
+$("tProps").onclick = () => { closeSheets(); PRMODE = "arbre"; prSync(); prDraw(); openSheet($("mProps")); };
+$("prDel").onclick = () => { PRMODE = PRMODE === "del" ? null : "del"; prSync(); };
+$("prClr").onclick = () => { PROPS = []; prDraw(); prSave(); };
+$("prOk").onclick = () => { PRMODE = null; prSync(); closeSheets(); };
+var prDown = null; renderer.domElement.addEventListener("pointerdown", e => { prDown = {x: e.clientX, y: e.clientY}; }, true);
+renderer.domElement.addEventListener("pointerup", e => { if (!PRMODE || !$("mProps").classList.contains("open") || !prDown || Math.hypot(e.clientX - prDown.x, e.clientY - prDown.y) > 8) return;
+  e.stopImmediatePropagation(); const r = renderer.domElement.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, cam);
+  if (PRMODE === "del") { const h = ray.intersectObjects(PRG.children, true)[0]; if (!h) { toast("Touchez un élément posé."); return; } let o = h.object; while (o && !o.userData.prop) o = o.parent; PROPS = PROPS.filter(p => p !== o.userData.prop); prDraw(); prSave(); return; }
+  const hits = ray.intersectObjects(meshes.filter(m => m.visible), false); let pt = null;
+  const gh = hits.find(h => /Pelouse|Voirie|Paves|Gravier|Dalle|Sol/.test(h.object.userData.mat || "")); if (gh) pt = gh.point;
+  if (!pt) { const pl = new THREE.Plane(new THREE.Vector3(0, 1, 0), -groundY()), v = new THREE.Vector3(); if (ray.ray.intersectPlane(pl, v)) pt = v; }
+  if (!pt) return; const toCam = Math.atan2(cam.position.x - pt.x, cam.position.z - pt.z) * 180 / Math.PI;
+  PROPS.push({t: PRMODE, x: +pt.x.toFixed(2), y: +(-pt.z).toFixed(2), z: +(pt.y - groundY()).toFixed(2), r: PRMODE === "voiture" || PRMODE === "haie" || PRMODE === "velo" ? Math.round(toCam + 90) : 0}); prDraw(); prSave(); }, true);
+(async () => { try { const d = await window.claude?.use?.("db"); if (!d) { prDraw(); return; } const sn = await d.doc(COLP + "scene/props").get(); if (sn.exists && Array.isArray(sn.data().items)) PROPS = sn.data().items; } catch (e) {} prDraw(); })();
 
 // ---------- formats d'image des caméras
 var FMT = [["16:10", 1.6], ["16:9", 16 / 9], ["4:3", 4 / 3], ["A4 portrait", 1 / Math.SQRT2], ["A4 paysage", Math.SQRT2], ["Carré", 1]];
@@ -3368,7 +3433,7 @@ $("kOk").onclick = async () => { const c = curCam(); if (!c) return;
   try { const can = await CM.canSendToClaude(); if (can !== "available") { toast("L'envoi à Claude n'est pas disponible pour l'instant."); return; } } catch (e) {}
   const v = (window.VERSIONS || []).length > 1 ? curVersion : null, ph = K.mode === "photo" ? SH[K.photo] : null;
   const prm = ["id=" + c.id, "nom=" + (c.name || ""), "mode=" + K.mode, ph ? "photo=" + K.photo + ":" + ph.name.replace(/[;\]]/g, " ") : null, "ambiance=" + K.amb,
-    "soleil=" + (SUN.real ? sunMoment() : "ambiance"), "cadre=" + (c.ar || 1.6).toFixed(3), v ? "version=" + v : null].filter(Boolean).join("; ");
+    "soleil=" + (SUN.real ? sunMoment() : "ambiance"), "cadre=" + (c.ar || 1.6).toFixed(3), v ? "version=" + v : null, propsParam()].filter(Boolean).join("; ");
   const note = $("kNote").value.trim();
   const txt = "Demande de rendu Krea (visionneuse) :\nK. [krea:cam:" + c.pos.map(x => (+x).toFixed(2)).join(",") + ">" + c.target.map(x => (+x).toFixed(2)).join(",") + "|" + c.lens + "mm] " + prm + (note ? "\nRemarque : " + note : "");
   try { const anchor = await CM.anchorFor($("title")); await CM.sendToClaude({anchor, text: ctxT(txt)}); c.sent = true; saveCams(c); demAdd({resume: "Krea · " + (c.name || "caméra") + " · " + (AMB.find(a_ => a_[0] === K.amb) || [, K.amb])[1].toLowerCase() + (v ? " · version " + v : ""), cams: [c.id], type: "krea", note: note || ""}); $("kNote").value = ""; closeSheets();
@@ -3613,7 +3678,8 @@ def parse_krea(text):
                     "mode": kv.get("mode", "batiment"), "photo": int(ph.split(":")[0]) if ph and ph.split(":")[0].isdigit() else None,
                     "photo_name": ph.split(":", 1)[1] if ph and ":" in ph else None, "ambiance": kv.get("ambiance", "soleil"),
                     "soleil": kv.get("soleil", "ambiance"), "ar": float(kv.get("cadre", 1.6)), "version": kv.get("version"), "type": kv.get("type", "krea"),
-                    "note": (m.group(9) or "").strip()})
+                    "note": (m.group(9) or "").strip(),
+                    "scene": [dict(zip(("t", "x", "y", "r"), [it.split(":")[0]] + [float(v) for v in it.split(":")[1].split(",")])) for it in kv.get("scene", "").split("|") if ":" in it]})
     return out
 
 def krea_prompt(req, cfg):
@@ -3623,6 +3689,11 @@ def krea_prompt(req, cfg):
             "(position, size, glazing divisions, frame colour). Do not add, remove, move or resize any opening, do not change the materials.")
     amb = KREA_AMB.get(req["ambiance"], KREA_AMB["soleil"])[0]
     note = (" " + req["note"].rstrip(".") + ".") if req.get("note") else ""
+    if req.get("scene"):
+        names = {"arbre": "the green ball-on-trunk shapes with real mature deciduous trees", "arbuste": "the small green balls with real shrubs", "haie": "the green boxes with a real trimmed hedge",
+                 "voiture": "the grey box shapes with a real modern car", "personne": "the grey standing figures with real people", "velo": "the thin grey panel with a real bicycle"}
+        kinds = sorted({p["t"] for p in req["scene"] if p["t"] in names})
+        note += " The simple grey and green volumes are placeholders: replace " + "; ".join(names[k] for k in kinds) + ", keeping exactly their position and size in the image."
     extra = (" " + k["extra"].rstrip(".") + ".") if k.get("extra") else ""
     if req["mode"] == "photo":
         return (f"This is a real photograph into which a 3D model of a planned house has been inserted. Make the house look as if it had truly been "
@@ -3655,6 +3726,7 @@ def cmd_krea(a):
         B = {"cameras": [{"name": "base", "pos": q["pos"], "target": q["target"], "lens": q["lens"], **({"exact": True} if q["mode"] == "photo" else {})}],
              "size": f"{W}x{H}"}
         if q["mode"] == "photo": B["transparent"] = True
+        if q.get("scene"): B["proxies"] = q["scene"]
         if q["soleil"] not in ("", "ambiance") and geo:
             B["geo"] = geo; B["sun_time"] = q["soleil"]
             az, el, _ = sun_in_model(geo, q["soleil"])
