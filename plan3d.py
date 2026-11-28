@@ -7,7 +7,7 @@ Sous-commandes :
   build    <config.json>
   blender  --glb in.glb [--fbx out.fbx] [--blend out.blend] [--render out.png]
 """
-import sys, os, json, math, argparse, fnmatch, shutil, subprocess, tempfile
+import sys, os, re, json, math, argparse, fnmatch, shutil, subprocess, tempfile
 from collections import Counter, defaultdict
 
 UNIT_M = {1: 0.0254, 2: 0.3048, 4: 0.001, 5: 0.01, 6: 1.0}
@@ -131,6 +131,8 @@ def entity_text(t, e):
         pass
     return None
 
+NORTH_RE = __import__("re").compile(r"(?i)(^|[^a-z])(nord|north|rose[ _-]?des[ _-]?vents|boussole)([^a-z]|$)")
+
 def collect(path, unit=None, tol_m=0.01):
     """Renvoie {'unit','unit_src','items':[(layer, block, pts_m, closed)], 'texts', 'blocks'}.
     La lecture d'un gros DXF prend souvent 20–30 s : le résultat est gardé en cache (clé : chemin, taille, date, unité),
@@ -138,7 +140,7 @@ def collect(path, unit=None, tol_m=0.01):
     import pickle, hashlib
     try:
         st_ = os.stat(path)
-        key = hashlib.sha1(f"{os.path.abspath(path)}|{st_.st_size}|{st_.st_mtime_ns}|{unit}|{tol_m}|v1".encode()).hexdigest()[:16]
+        key = hashlib.sha1(f"{os.path.abspath(path)}|{st_.st_size}|{st_.st_mtime_ns}|{unit}|{tol_m}|v2".encode()).hexdigest()[:16]
         cdir = os.path.join(os.path.expanduser("~"), ".cache", "plan3d"); cf = os.path.join(cdir, key + ".pkl")
         if os.path.exists(cf):
             with open(cf, "rb") as f: return pickle.load(f)
@@ -162,9 +164,14 @@ def _collect(path, unit=None, tol_m=0.01):
         span = 0
     u, src = (UNIT_NAMES[unit], "config") if unit else guess_unit(doc, span or 10000)
     tol = tol_m / u
+    north = []
     for t, layer, block, e in iter_entities(msp):
         if t == "INSERT":
             blocks[(e.dxf.name, layer)] += 1
+            if NORTH_RE.search(e.dxf.name) or NORTH_RE.search(layer):
+                ip = e.dxf.insert
+                north.append({"source": "bloc", "block": e.dxf.name, "layer": layer, "xy_m": [round(ip.x, 3), round(ip.y, 3)],
+                              "rotation": round(float(e.dxf.get("rotation", 0.0)) % 360, 2)})
             continue
         tx = entity_text(t, e)
         if tx:
@@ -172,7 +179,11 @@ def _collect(path, unit=None, tol_m=0.01):
             continue
         for pts, closed in entity_polylines(t, e, tol):
             raw.append((layer, block, t, [(x * u, y * u) for x, y in pts], closed))
-    return {"unit": u, "unit_src": src, "items": raw, "texts": texts, "blocks": blocks}
+    for n_ in north: n_["xy_m"] = [round(n_["xy_m"][0] * u, 2), round(n_["xy_m"][1] * u, 2)]
+    for l_, s_, x_, y_ in texts:
+        if s_.strip().upper() in ("N", "NORD", "NORTH", "N.") or NORTH_RE.search(l_):
+            north.append({"source": "texte", "text": s_.strip()[:20], "layer": l_, "xy_m": [round(x_, 2), round(y_, 2)]})
+    return {"unit": u, "unit_src": src, "items": raw, "texts": texts, "blocks": blocks, "north": north}
 
 def bbox_of(pts):
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
@@ -271,6 +282,7 @@ def cmd_inspect(a):
     rep = {"unit_m": data["unit"], "unit_source": data["unit_src"], "layers": layers,
            "blocks": [{"name": n, "layer": l, "count": c} for (n, l), c in data["blocks"].most_common(60)],
            "zones": zones,
+           "nord_candidats": data.get("north", [])[:20],
            "texts": [{"layer": l, "text": s[:60], "xy_m": [round(x, 2), round(y, 2)]}
                      for l, s, x, y in data["texts"]
                      if not clip or (clip[0] <= x <= clip[2] and clip[1] <= y <= clip[3])][:150],
@@ -1829,6 +1841,7 @@ def cmd_build(a):
             if cfg.get("sheets"):
                 files["comparaisons"] = compare_sheets(sheets, ev, out_dir)
         report["phase"] = phase; report["files"] = files; report["origin_drawing_m"] = origin
+        if cfg.get("geo"): report["orientation"] = facade_orientations(cfg["geo"])
         json.dump(report, open(os.path.join(out_dir, f"rapport_{phase}.json"), "w"), indent=1, ensure_ascii=False)
         print(f"=== PHASE {phase.upper()} : vérifications ===")
         for n_, m_ in checks: print(f"[{n_}] {m_}")
@@ -1878,6 +1891,7 @@ def cmd_build(a):
     files["analyse"] = an_png
     ev = os.path.join(out_dir, "facades_final.png"); draw_elevations(meshes, umats, ev); files["facades"] = ev
     report["files"] = files; report["origin_drawing_m"] = origin
+    if cfg.get("geo"): report["orientation"] = facade_orientations(cfg["geo"])
     tm = scene.dump(concatenate=True)
     ext = tm.bounds
     report["model_size_m"] = [round(float(ext[1][0] - ext[0][0]), 2), round(float(ext[1][2] - ext[0][2]), 2),
@@ -2020,6 +2034,50 @@ def cmd_blender(a):
             sc.render.filepath = a.render if k == 0 else f"{root}_{k+1}{ext}"
             bpy.ops.render.render(write_still=True)
 
+# ----------------------------------------------------------------- nord réel et soleil
+# "geo": {"lat": 50.49, "lng": 3.76, "nord_plan": 12.0, "tz": "Europe/Brussels"}
+#   nord_plan = rotation de la flèche du nord dans le dessin, en degrés, sens antihoraire, 0 = nord en haut du plan.
+#   (c'est la rotation du bloc « nord » du DXF quand le bloc est dessiné pointant vers le haut)
+def solar_position(lat, lng, when, tz="Europe/Brussels"):
+    """Azimut (degrés depuis le nord géographique, sens horaire) et hauteur du soleil, algorithme NOAA (±0,1° en Europe).
+    when : « 2026-06-21T16:00 » (heure locale de tz) ou datetime."""
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+    dt = datetime.fromisoformat(when) if isinstance(when, str) else when
+    if dt.tzinfo is None: dt = dt.replace(tzinfo=ZoneInfo(tz or "Europe/Brussels"))
+    u = dt.astimezone(timezone.utc)
+    jd = u.timestamp() / 86400 + 2440587.5; T = (jd - 2451545) / 36525
+    r = math.radians
+    L0 = (280.46646 + T * (36000.76983 + T * 0.0003032)) % 360
+    Ma = 357.52911 + T * (35999.05029 - 0.0001537 * T)
+    e = 0.016708634 - T * (0.000042037 + 0.0000001267 * T)
+    C = math.sin(r(Ma)) * (1.914602 - T * (0.004817 + 0.000014 * T)) + math.sin(r(2 * Ma)) * (0.019993 - 0.000101 * T) + math.sin(r(3 * Ma)) * 0.000289
+    om = 125.04 - 1934.136 * T
+    lam = L0 + C - 0.00569 - 0.00478 * math.sin(r(om))
+    eps = 23 + (26 + (21.448 - T * (46.815 + T * (0.00059 - T * 0.001813))) / 60) / 60 + 0.00256 * math.cos(r(om))
+    dec = math.asin(math.sin(r(eps)) * math.sin(r(lam)))
+    y = math.tan(r(eps) / 2) ** 2
+    eqt = 4 * math.degrees(y * math.sin(2 * r(L0)) - 2 * e * math.sin(r(Ma)) + 4 * e * y * math.sin(r(Ma)) * math.cos(2 * r(L0))
+                           - 0.5 * y * y * math.sin(4 * r(L0)) - 1.25 * e * e * math.sin(2 * r(Ma)))
+    tst = (u.hour * 60 + u.minute + u.second / 60 + eqt + 4 * lng) % 1440
+    ha = r(tst / 4 - 180); la = r(lat)
+    zen = math.acos(max(-1, min(1, math.sin(la) * math.sin(dec) + math.cos(la) * math.cos(dec) * math.cos(ha))))
+    az = (math.degrees(math.atan2(math.sin(ha), math.cos(ha) * math.sin(la) - math.tan(dec) * math.cos(la))) + 180) % 360
+    return round(az, 2), round(90 - math.degrees(zen), 2)
+
+def sun_in_model(geo, when):
+    """Soleil dans le repère de la maquette : azimut compté depuis +y en sens horaire (convention de --beauty), hauteur."""
+    az, el = solar_position(geo["lat"], geo["lng"], when, geo.get("tz", "Europe/Brussels"))
+    return round((az - geo.get("nord_plan", 0.0)) % 360, 2), el, az
+
+def facade_orientations(geo):
+    """Orientation géographique de chaque façade de la maquette (vers où elle regarde)."""
+    n = geo.get("nord_plan", 0.0); names = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"]
+    out = {}
+    for f, a_model in (("avant", 180), ("arriere", 0), ("gauche", 270), ("droite", 90)):
+        a = (a_model + n) % 360; out[f] = {"azimut": round(a, 1), "regarde_vers": names[int((a + 22.5) // 45) % 8]}
+    return out
+
 def beauty_render(objs, a):
     """Rendu soigné, gratuit (Cycles) : ciel et soleil physiques, caméra à hauteur d'yeux aux verticales droites
     (caméra horizontale + décentrement), étalonnage AgX, vitrages réfléchissants, pelouse procédurale."""
@@ -2031,7 +2089,12 @@ def beauty_render(objs, a):
             w = o.matrix_world @ mathutils.Vector(c); mn = mathutils.Vector(map(min, mn, w)); mx = mathutils.Vector(map(max, mx, w))
     ctr = (mn + mx) / 2; size = (mx - mn).length
     B = json.load(open(a.beauty)) if a.beauty not in ("1", "oui", "yes") and os.path.exists(a.beauty) else {}
+    if B.get("geo") and B.get("sun_time"):   # vrai soleil : date, heure, lieu et nord du plan
+        az_m, el_d, _ = sun_in_model(B["geo"], B["sun_time"])
+        B.setdefault("sun_azimuth", az_m); B.setdefault("sun_elevation", max(el_d, 2.0))
+        print(json.dumps({"soleil": {"azimut_maquette": az_m, "hauteur": el_d, "moment": B["sun_time"]}}))
     az = math.radians(B.get("sun_azimuth", 118)); el = math.radians(B.get("sun_elevation", 24))
+    transparent = bool(B.get("transparent"))
     # ciel physique
     world = bpy.data.worlds.new("Ciel"); sc.world = world; world.use_nodes = True; nt = world.node_tree
     sky = nt.nodes.new("ShaderNodeTexSky")
@@ -2062,7 +2125,15 @@ def beauty_render(objs, a):
                 try: m.surface_render_method = "DITHERED"
                 except Exception: pass
     # pelouse procédurale (si pas d'abords)
-    if not any(o.name.startswith("Abords") for o in objs):
+    if transparent:   # incrustation dans une photo : fond transparent, le sol ne garde que les ombres
+        sc.render.film_transparent = True
+        sc.render.image_settings.file_format = "PNG"; sc.render.image_settings.color_mode = "RGBA"
+        for o in objs:
+            if o.name.startswith("Abords") and any(m and re.match(r"(Pelouse|Voirie|Paves|Gravier)", m.name) for m in o.data.materials):
+                o.hide_render = True
+        bpy.ops.mesh.primitive_plane_add(size=size * 8, location=(ctr.x, ctr.y, mn.z - 0.01)); g = bpy.context.object
+        g.is_shadow_catcher = True
+    elif not any(o.name.startswith("Abords") for o in objs):
         bpy.ops.mesh.primitive_plane_add(size=size * 8, location=(ctr.x, ctr.y, mn.z - 0.02)); g = bpy.context.object
         gm = bpy.data.materials.new("Pelouse"); gm.use_nodes = True; gn = gm.node_tree; bs = gn.nodes["Principled BSDF"]
         noi = gn.nodes.new("ShaderNodeTexNoise"); noi.inputs["Scale"].default_value = 6.0; noi.inputs["Detail"].default_value = 8.0
@@ -2091,10 +2162,15 @@ def beauty_render(objs, a):
     except Exception: pass
     sc.view_settings.exposure = B.get("exposure", -1.0)
     root, ext = os.path.splitext(a.render or "rendu.png")
-    if ext.lower() in (".jpg", ".jpeg"): sc.render.image_settings.file_format = "JPEG"; sc.render.image_settings.quality = 93
+    if transparent: ext = ".png"
+    elif ext.lower() in (".jpg", ".jpeg"): sc.render.image_settings.file_format = "JPEG"; sc.render.image_settings.quality = 93
+    if B.get("size"): sc.render.resolution_x, sc.render.resolution_y = [int(v) for v in str(B["size"]).lower().split("x")]
     for v in views:
         pos = mathutils.Vector(v["pos"]); tgt = mathutils.Vector(v["target"]); cam_d.lens = v.get("lens", 24)
         flat = mathutils.Vector((tgt.x - pos.x, tgt.y - pos.y, 0))
+        if v.get("exact"):   # calage sur une photo : exactement la caméra de la visionneuse (inclinée si besoin, sans décentrement)
+            cam.location = pos; cam.rotation_euler = (tgt - pos).to_track_quat("-Z", "Y").to_euler(); cam_d.shift_y = 0.0
+            sc.render.filepath = f"{root}_{v['name']}{ext}"; bpy.ops.render.render(write_still=True); continue
         cam.location = pos; cam.rotation_euler = flat.to_track_quat("-Z", "Y").to_euler()   # horizontale : verticales droites
         # décentrement vertical : cadrer du sol au faîte sans incliner la caméra
         dist = flat.length or 1.0
@@ -2130,7 +2206,7 @@ body.camon #layer{display:none}body.camon #toast{top:calc(104px + env(safe-area-
 #frameG span{position:absolute;left:6px;top:4px;font:600 12px system-ui;color:#fff;text-shadow:0 1px 2px #000}
 #stage{position:fixed;left:0;right:0;top:0;bottom:calc(var(--tb) + env(safe-area-inset-bottom));touch-action:none}
 #stage canvas{display:block;width:100%;height:100%}
-#title{position:fixed;top:calc(8px + env(safe-area-inset-top));left:10px;z-index:5;max-width:calc(100% - 20px);padding:5px 10px;border-radius:9px;background:var(--bar);border:1px solid var(--line);font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#title{position:fixed;top:calc(8px + env(safe-area-inset-top));left:10px;z-index:5;max-width:calc(100% - 76px);padding:5px 10px;border-radius:9px;background:var(--bar);border:1px solid var(--line);font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #tb{position:fixed;left:0;right:0;bottom:0;z-index:9;display:flex;justify-content:center;gap:4px;padding:6px max(6px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom));background:var(--bar);border-top:1px solid var(--line);backdrop-filter:blur(8px)}
 #tb button{flex:1 1 0;max-width:110px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:52px;padding:4px 2px;border:0;border-radius:10px;background:transparent;color:var(--ink);font:inherit;font-size:11.5px;cursor:pointer;position:relative}
 #tb button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -2145,7 +2221,7 @@ body.camon #layer{display:none}body.camon #toast{top:calc(104px + env(safe-area-
 .sheet .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .sheet button{font:inherit;font-size:14px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:light-dark(#fff,#20262d);color:var(--ink);cursor:pointer;padding:0 10px}
 .sheet button.on{background:var(--acc);border-color:var(--acc);color:#fff}
-.sheet button.pri{background:var(--note);border-color:var(--note);color:#fff}
+.sheet button.pri{background:var(--note);border-color:var(--note);color:#fff}.sheet button:disabled{opacity:.4;cursor:default}
 .sheet p{margin:0 0 10px;font-size:14.5px}
 .sheet .row{display:flex;gap:6px;flex-wrap:wrap}.sheet .row button{flex:1}
 .sheet textarea{width:100%;min-height:84px;font:inherit;font-size:16px;padding:8px;border-radius:10px;border:1px solid var(--line);background:light-dark(#fff,#1b2026);color:inherit;resize:vertical;margin-bottom:8px}
@@ -2166,12 +2242,24 @@ body.split #stage{bottom:calc(50% + var(--tb) / 2 + env(safe-area-inset-bottom) 
 #sheetOv{display:none}#sheetBox.ov #sheetOv{display:block}
 .mk{position:fixed;z-index:7;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;color:#fff;font:700 12.5px/26px system-ui,sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer;padding:0;display:none}
 .mk.q{background:var(--q)}.mk.q.done{background:#5a8f4e}.mk.n{background:var(--note)}
+#compass{position:fixed;z-index:5;top:calc(8px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border-radius:50%;background:var(--bar);border:1px solid var(--line);padding:0;cursor:pointer;color:var(--ink)}
+#compass svg{width:100%;height:100%;display:block}#compass .n{fill:var(--acc)}
+[hidden]{display:none!important}
+body.krea #camBar{display:none}
+#frameImg{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;opacity:.5;display:none}
+#frameG.img #frameImg{display:block}
+.sunrow{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px}.sunrow input[type=date]{font:inherit;min-height:40px;border-radius:9px;border:1px solid var(--line);background:transparent;color:inherit;padding:0 8px}
+#sunLbl{font-size:12.5px;opacity:.8;margin-top:4px}
+.sheet .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.sheet select{font:inherit;font-size:15px;min-height:44px;width:100%;border-radius:10px;border:1px solid var(--line);background:inherit;color:inherit;padding:0 8px}
+.sheet .small{font-size:12.5px;opacity:.75;margin:6px 0}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 </head>
 <body>
 <div id="stage"></div>
-<div id="frameG" hidden><span>Cadre du rendu (16:10)</span></div>
+<div id="frameG" hidden><img id="frameImg" alt=""><span id="frameT">Cadre du rendu (16:10)</span></div>
+<button id="compass" aria-label="Boussole : orientation du projet"><svg viewBox="-22 -22 44 44"><g id="needle"><path class="n" d="M0-17l5 15H-5z"/><path d="M0 17l5-15H-5z" fill="currentColor" opacity=".35"/><text y="-6" text-anchor="middle" font-size="7" font-weight="700" fill="#fff" font-family="system-ui">N</text></g></svg></button>
 <div id="title">__TITLE__</div>
 <div id="load">Chargement de la maquette…</div>
 <div id="layer"></div>
@@ -2184,6 +2272,10 @@ body.split #stage{bottom:calc(50% + var(--tb) / 2 + env(safe-area-inset-bottom) 
   <button id="tRoof" class="on">Toiture</button><button id="tSite" class="on">Abords</button><button id="tGlass" class="on">Vitrages</button></div>
   <div id="saveBox" style="margin-top:12px;display:none;gap:8px;flex-wrap:wrap"></div>
   <div id="verBox" hidden><h2 style="margin-top:12px">Versions du projet</h2><div class="grid" id="verGrid"></div></div>
+  <h2 style="margin-top:12px">Soleil</h2><div class="grid2"><button id="sunNeutral" class="on">Lumière neutre</button><button id="sunReal">Soleil réel</button></div>
+  <div id="sunBox" hidden><div class="sunrow"><input type="date" id="sunDate" aria-label="Date"><button id="sunNow" style="flex:none">Maintenant</button></div>
+    <div class="sunrow"><span id="sunH" style="width:52px;font-weight:600">15 h 00</span><input type="range" id="sunHr" min="5" max="22" step="0.25" value="15" style="flex:1" aria-label="Heure"></div>
+    <div id="sunLbl"></div></div>
   <h2 style="margin-top:12px">Outils</h2><div class="grid">
   <button id="tCutH">Coupe horizontale</button><button id="tCutV">Coupe verticale</button><button id="tMeas">Mesurer</button></div>
 
@@ -2196,6 +2288,16 @@ body.split #stage{bottom:calc(50% + var(--tb) / 2 + env(safe-area-inset-bottom) 
   <textarea id="nX" placeholder="Votre remarque à cet endroit…"></textarea>
   <div class="row"><button id="nOk" class="pri">Ajouter</button><button id="nDel">Supprimer</button><button id="nCancel">Annuler</button></div></div>
 
+<div class="sheet" id="mKrea" role="dialog"><h2 id="kT">Rendu Krea</h2>
+  <div class="grid2"><button id="kModeB" class="on">Bâtiment seul</button><button id="kModeP">Dans une photo</button></div>
+  <div id="kPhotoBox" hidden style="margin-top:8px"><select id="kPhoto" aria-label="Photo"></select>
+    <div class="row" style="margin-top:6px"><button id="kCalib">Caler la caméra sur la photo</button></div><div class="small" id="kCalibInfo"></div></div>
+  <h2 style="margin-top:10px">Ambiance</h2><div class="grid" id="kAmb"></div>
+  <div class="small" id="kSun"></div>
+  <textarea id="kNote" placeholder="Remarque pour le rendu (facultatif) : ex. haie taillée devant, voiture dans l'allée…" style="min-height:60px"></textarea>
+  <div class="small">Une image consomme des crédits Krea. Le rendu arrive dans la conversation et ici, sous la caméra.</div>
+  <div class="row"><button id="kOk" class="pri">Demander le rendu</button><button id="kCancel">Annuler</button></div></div>
+
 <div class="sheet" id="mSend" role="dialog"><h2>Envoyer à Claude</h2><p id="sX"></p>
   <div class="row"><button id="sOk" class="pri">Tout envoyer</button><button id="sCancel">Annuler</button></div></div>
 
@@ -2204,7 +2306,9 @@ body.split #stage{bottom:calc(50% + var(--tb) / 2 + env(safe-area-inset-bottom) 
   <div class="row"><input id="cName" placeholder="Nom de la vue (ex. rue, jardin)" style="flex:1;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:transparent;color:inherit"></div>
   <div class="row"><label style="flex:1;font-size:13px">Focale <b id="cLv">28</b> mm<input type="range" id="cLens" min="14" max="85" value="28" style="width:100%"></label>
     <button id="cEye" title="Caméra à 1,60 m, horizontale">Hauteur d'yeux</button></div>
-  <div class="row"><button id="cSave" class="pri">Enregistrer</button><button id="cDel">Supprimer</button><button id="cFree">Vue libre</button></div></div>
+  <div class="row" id="ovRow" hidden><span style="font-size:12.5px">3D</span><input type="range" id="ovR" min="0" max="100" value="50" style="flex:1" aria-label="Fondu"><span style="font-size:12.5px" id="ovLbl">Photo</span></div>
+  <div class="row" id="rRow" hidden></div>
+  <div class="row"><button id="cSave" class="pri">Enregistrer</button><button id="cKrea">Rendu Krea</button><button id="cDel">Supprimer</button><button id="cFree">Vue libre</button></div></div>
 <nav id="tb" aria-label="Outils">
   <button id="bViews"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>Vues</button>
   <button id="bPlans"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h8v10M11 4v6M15 14h6"/></svg>Plans</button>
@@ -2217,6 +2321,7 @@ body.split #stage{bottom:calc(50% + var(--tb) / 2 + env(safe-area-inset-bottom) 
 <script src="questions.js"></script>
 <script src="variants.js"></script>
 <script src="model.js"></script>
+<script src="extras.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -2243,7 +2348,7 @@ const cam = new THREE.PerspectiveCamera(40, 1, 0.1, 2000);
 const controls = new THREE.OrbitControls(cam, renderer.domElement);
 controls.enableDamping = true; controls.dampingFactor = 0.12; controls.screenSpacePanning = true; controls.maxPolarAngle = Math.PI * 0.5;
 controls.touches = {ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN};
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f86, 0.75));
+const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f86, 0.75); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 0.9); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); scene.add(sun);
 let center = new THREE.Vector3(), size = 10; const meshes = [];
 function resize(){ const w = stage.clientWidth || innerWidth, h = stage.clientHeight || innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dirty = true; }
@@ -2265,9 +2370,9 @@ function toDoc(v){ const p = v.clone().project(cam); if (p.z > 1 || Math.abs(p.x
   const r = renderer.domElement.getBoundingClientRect(); return {x: r.left + (p.x + 1) / 2 * r.width + scrollX, y: r.top + (1 - p.y) / 2 * r.height + scrollY}; }
 
 // ---------- feuilles (menus) : une seule ouverte à la fois
-const sheets = ["mViews", "mQ", "mNote", "mSend"].map($);
+const sheets = ["mViews", "mQ", "mNote", "mSend", "mKrea"].map($);
 function openSheet(el){ sheets.forEach(s => s.classList.toggle("open", s === el && !el.classList.contains("open"))); syncTb(); }
-function closeSheets(){ sheets.forEach(s => s.classList.remove("open")); syncTb(); }
+function closeSheets(){ sheets.forEach(s => s.classList.remove("open")); document.body.classList.remove("krea"); syncTb(); }
 function syncTb(){ $("bViews").classList.toggle("on", $("mViews").classList.contains("open")); $("bQ").classList.toggle("on", $("mQ").classList.contains("open")); }
 $("bViews").onclick = () => openSheet($("mViews"));
 document.querySelectorAll("#mViews [data-v]").forEach(b => b.onclick = () => { view(b.dataset.v); closeSheets(); });
@@ -2424,7 +2529,7 @@ function loadModel(s64){
     const core = new THREE.Box3(); meshes.filter(m => m.userData.grp !== "Abords").forEach(m => core.expandByObject(m));
     const box = core.isEmpty() ? new THREE.Box3().setFromObject(model) : core; box.getCenter(center); size = box.getSize(new THREE.Vector3()).length();
     const sc = sun.shadow.camera; sc.left = sc.bottom = -size; sc.right = sc.top = size; sc.far = size * 6; sun.target.position.copy(center); scene.add(sun.target);
-    sun.position.copy(center).add(new THREE.Vector3(-size * .6, size, size * .7));
+    sun.position.copy(center).add(new THREE.Vector3(-size * .6, size, size * .7)); if (typeof applySun === "function") applySun();
     if (!meshes.some(m => m.userData.grp === "Abords")) { const gnd = new THREE.Mesh(new THREE.CircleGeometry(size * 2, 64), new THREE.MeshLambertMaterial({color: dark ? 0x2a3138 : 0xcfd6cc}));
       gnd.rotation.x = -Math.PI / 2; gnd.position.y = box.min.y - 0.01; gnd.receiveShadow = true; scene.add(gnd); }
     controls.maxDistance = size * 6; controls.minDistance = 0.5; $("load").remove(); resize();
@@ -2476,12 +2581,15 @@ renderer.domElement.addEventListener("pointerup", e => { if (!measOn) return; co
 function toModel(v){ return [v.x, -v.z, v.y]; }
 function groundY(){ return M(0, 0, 0).y; }   // niveau 0,00 de la maquette
 // cadre du rendu 16:10 dessiné sur la vue, pour cadrer comme l'image finale
-function frameBox(){ const r = $("stage").getBoundingClientRect(); let w = r.width * 0.96, h = w / 1.6; if (h > r.height * 0.9) { h = r.height * 0.9; w = h * 1.6; }
+var frameAR = 1.6;   // 16:10 par défaut ; rapport de la photo quand la caméra est calée sur une photo
+function frameBox(){ const r = $("stage").getBoundingClientRect(), hm = Math.max(150, Math.min(r.height * 0.9, r.height - 380));   // cadre centré sur l'axe optique, hors du bandeau et du panneau caméra
+  let w = r.width * 0.96, h = w / frameAR; if (h > hm) { h = hm; w = h * frameAR; }
   return {r, w, h}; }
 function setLens(mm){ const {r, w} = frameBox(), th = 18 / mm, tv = th / ((r.width / r.height) * (w / r.width));
   cam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tv)); cam.updateProjectionMatrix(); dirty = true; }
 function showFrame(on){ const f = $("frameG"); f.hidden = !on; document.body.classList.toggle("camon", on);
   if (!on) { cam.fov = 40; cam.updateProjectionMatrix(); dirty = true; return; } setLens(28); const {r, w, h} = frameBox();
+  $("frameT").textContent = Math.abs(frameAR - 1.6) < 0.01 ? "Cadre du rendu (16:10)" : "Cadre de la photo";
   f.style.width = w + "px"; f.style.height = h + "px"; f.style.top = (r.top + r.height / 2) + "px"; f.style.left = (r.left + r.width / 2) + "px"; }
 addEventListener("resize", () => { if (!$("frameG").hidden) showFrame(true); });
 function camLens(){ const {r, w} = frameBox(), tv = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2), th = tv * (r.width / r.height) * (w / r.width);
@@ -2511,29 +2619,146 @@ function strip(){ const st = $("camStrip"); st.innerHTML = "";
     b.className = camEdit && camEdit.id === c.id ? "on" : ""; b.onclick = () => openCam(c.id); st.appendChild(b); });
   const add = document.createElement("button"); add.className = "add"; add.textContent = cams.length ? "＋" : "＋ Caméra de rendu"; add.setAttribute("aria-label", "Nouvelle caméra"); add.onclick = newCam; st.appendChild(add); }
 function camBar(on, c){ $("camBar").hidden = !on; $("tb").style.visibility = on ? "hidden" : ""; if (!on) return;
-  $("cName").value = c ? c.name || "" : ""; $("cDel").style.display = c ? "" : "none"; $("cSave").textContent = c ? "Mettre à jour" : "Enregistrer"; }
+  $("cName").value = c ? c.name || "" : ""; $("cDel").style.display = c ? "" : "none"; $("cSave").textContent = calibK != null ? "Valider le calage" : c ? "Mettre à jour" : "Enregistrer";
+  if (typeof rendersRow === "function") rendersRow(c); }
 function useLens(mm){ $("cLens").value = mm; $("cLv").textContent = Math.round(mm); setLens(mm); }
 function newCam(){ closeSheets();
   // repart de la vue actuelle : même position et même focale que la caméra affichée (depuis la vue libre : focale de la dernière caméra, sinon 28 mm)
   const last = cams.length ? cams[cams.length - 1].lens : 28;
   const L = $("frameG").hidden ? last : +$("cLens").value;
-  camEdit = {id: null}; showFrame(true); useLens(L); camBar(true, null); strip();
+  camEdit = {id: null}; calibK = null; frameAR = 1.6; setOverlay(null); showFrame(true); useLens(L); camBar(true, null); strip();
   toast("Cadrez la vue dans le rectangle (tourner, zoomer, déplacer), réglez la focale, puis Enregistrer."); }
-function openCam(id){ const c = cams.find(x => x.id === id); if (!c) return; closeSheets(); camEdit = {id};
-  showFrame(true); useLens(c.lens); fly(M(...c.pos), M(...c.target)); camBar(true, c); strip(); }
-function freeView(){ camEdit = null; showFrame(false); camBar(false); strip(); }
+function openCam(id){ const c = cams.find(x => x.id === id); if (!c) return; closeSheets(); camEdit = {id}; calibK = null;
+  frameAR = c.ar || 1.6; showFrame(true); useLens(c.lens); fly(M(...c.pos), M(...c.target)); camBar(true, c); strip();
+  setOverlay(c.photo != null && SH[c.photo] ? SH[c.photo].src : null, "Photo"); }
+function freeView(){ camEdit = null; calibK = null; frameAR = 1.6; setOverlay(null); showFrame(false); camBar(false); strip(); }
 $("cLens").oninput = () => useLens(+$("cLens").value);
 $("cEye").onclick = () => { const g = groundY(), d = controls.target.clone().sub(cam.position); d.y = 0; if (d.length() < 0.1) d.set(0, 0, -1);
   const pos = cam.position.clone(); pos.y = g + 1.6; const tgt = pos.clone().add(d.setLength(Math.max(8, d.length()))); tgt.y = g + 1.6; fly(pos, tgt); };
 $("cSave").onclick = () => { const data = {pos: toModel(cam.position), target: toModel(controls.target), lens: +(+$("cLens").value).toFixed(0), name: $("cName").value.trim()};
   if (camEdit && camEdit.id) { Object.assign(cams.find(x => x.id === camEdit.id), data, {sent: false}); toast("Caméra mise à jour."); }
   else { const id = "c" + Date.now(); if (!data.name) data.name = "Vue " + (cams.length + 1); cams.push(Object.assign({id, sent: false}, data)); camEdit = {id}; toast("Caméra enregistrée. Elle partira avec le bouton Envoyer."); }
-  saveCams(); camBar(true, cams.find(x => x.id === camEdit.id)); };
+  const cc = cams.find(x => x.id === camEdit.id); cc.ar = frameAR; const wasCalib = calibK != null; if (wasCalib) { cc.photo = calibK; calibK = null; }
+  saveCams(); camBar(true, cc); if (wasCalib) { toast("Calage enregistré."); openKrea("photo"); } };
 $("cDel").onclick = () => { if (!camEdit || !camEdit.id) return; cams = cams.filter(x => x.id !== camEdit.id); saveCams(); freeView(); toast("Caméra supprimée."); };
 $("cFree").onclick = freeView;
 function camLine(c, i){ return "C" + (i + 1) + ". [cam:" + c.pos.map(v => (+v).toFixed(2)).join(",") + ">" + c.target.map(v => (+v).toFixed(2)).join(",") + "|" + c.lens + "mm] Caméra de rendu — " + (c.name || ""); }
 strip();
-(function loop(){ requestAnimationFrame(loop); if (anim) anim(); controls.update(); renderer.render(scene, cam); if (dirty || anim) { placeMarks(); dirty = false; } })();
+
+// ---------- superposition dans le cadre : photo pour caler la caméra, ou rendu Krea à comparer avec la 3D
+var calibK = null;
+function setOverlay(src, lbl){ const f = $("frameG"), im = $("frameImg");
+  if (!src) { f.classList.remove("img"); im.removeAttribute("src"); $("ovRow").hidden = true; return; }
+  im.src = src; f.classList.add("img"); $("ovRow").hidden = false; $("ovLbl").textContent = lbl || "Photo"; im.style.opacity = $("ovR").value / 100; }
+$("ovR").oninput = () => { $("frameImg").style.opacity = $("ovR").value / 100; };
+function imgAR(src){ return new Promise(res => { const i = new Image(); i.onload = () => res(i.naturalWidth / i.naturalHeight || 1.6); i.onerror = () => res(1.6); i.src = src; }); }
+
+// ---------- rendus Krea reçus (renders.js), rangés sous leur caméra
+const RENDERS = window.RENDERS || [];
+RENDERS.forEach(r => { if (r.cam && r.cam.id && !cams.some(x => x.id === r.cam.id)) cams.push(Object.assign({sent: true}, r.cam)); }); strip();
+function rendersRow(c){ const row = $("rRow"); row.innerHTML = ""; const rs = c ? RENDERS.filter(r => r.cam && r.cam.id === c.id) : [];
+  row.hidden = !rs.length; if (!rs.length) return;
+  rs.forEach((r, i) => { const b = document.createElement("button"); b.textContent = "✨ " + (r.title || "Rendu " + (i + 1)); b.style.flex = "1";
+    b.onclick = () => { const on = b.classList.toggle("on"); row.querySelectorAll("button").forEach(x => { if (x !== b) x.classList.remove("on"); });
+      if (on) { $("ovR").value = 100; setOverlay(r.src, "Krea"); } else setOverlay(c.photo != null && SH[c.photo] ? SH[c.photo].src : null, "Photo"); };
+    row.appendChild(b); }); }
+
+// ---------- soleil réel et boussole
+const GEO = window.GEO || null, R_ = Math.PI / 180;
+function solar(lat, lng, d){   // NOAA : azimut (depuis le nord, horaire) et hauteur, en degrés
+  const jd = d.getTime() / 864e5 + 2440587.5, T = (jd - 2451545) / 36525, s_ = x => Math.sin(x * R_), c_ = x => Math.cos(x * R_);
+  const L0 = ((280.46646 + T * (36000.76983 + T * 0.0003032)) % 360 + 360) % 360, Ma = 357.52911 + T * (35999.05029 - 0.0001537 * T);
+  const e = 0.016708634 - T * (0.000042037 + 0.0000001267 * T);
+  const C = s_(Ma) * (1.914602 - T * (0.004817 + 0.000014 * T)) + s_(2 * Ma) * (0.019993 - 0.000101 * T) + s_(3 * Ma) * 0.000289;
+  const om = 125.04 - 1934.136 * T, lam = L0 + C - 0.00569 - 0.00478 * s_(om);
+  const eps = 23 + (26 + (21.448 - T * (46.815 + T * (0.00059 - T * 0.001813))) / 60) / 60 + 0.00256 * c_(om);
+  const dec = Math.asin(s_(eps) * s_(lam)), y = Math.tan(eps * R_ / 2) ** 2;
+  const eqt = 4 / R_ * (y * s_(2 * L0) - 2 * e * s_(Ma) + 4 * e * y * s_(Ma) * c_(2 * L0) - 0.5 * y * y * s_(4 * L0) - 1.25 * e * e * s_(2 * Ma));
+  const tst = ((d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60 + eqt + 4 * lng) % 1440 + 1440) % 1440;
+  const ha = (tst / 4 - 180) * R_, la = lat * R_;
+  const zen = Math.acos(Math.max(-1, Math.min(1, Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(ha))));
+  const az = ((Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(la) - Math.tan(dec) * Math.cos(la)) / R_ + 180) % 360 + 360) % 360;
+  return {az, el: 90 - zen / R_}; }
+const NORD = GEO ? +GEO.nord_plan || 0 : 0;
+const DIRS = ["nord", "nord-est", "est", "sud-est", "sud", "sud-ouest", "ouest", "nord-ouest"], DIR_ = a => DIRS[Math.floor(((a % 360) + 360 + 22.5) % 360 / 45) % 8];
+const SKEY = KEY + ":soleil"; let SUN = {real: false, date: null, hr: 15};
+try { Object.assign(SUN, JSON.parse(localStorage.getItem(SKEY) || "{}")); } catch (e) {}
+const pad = n => String(n).padStart(2, "0"), today = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+if (!SUN.date) SUN.date = today();
+function sunMoment(){ const h = Math.floor(SUN.hr), m = Math.round((SUN.hr - h) * 60); return SUN.date + "T" + pad(h) + ":" + pad(m); }
+function hLabel(x){ const h = Math.floor(x), m = Math.round((x - h) * 60); return h + " h " + pad(m); }
+function applySun(){
+  $("sunNeutral").classList.toggle("on", !SUN.real); $("sunReal").classList.toggle("on", SUN.real); $("sunBox").hidden = !SUN.real;
+  $("sunDate").value = SUN.date; $("sunHr").value = SUN.hr; $("sunH").textContent = hLabel(SUN.hr);
+  try { localStorage.setItem(SKEY, JSON.stringify(SUN)); } catch (e) {}
+  if (!SUN.real) { sun.color.set(0xffffff); sun.intensity = 0.9; hemi.intensity = 0.75; sun.position.copy(center).add(new THREE.Vector3(-size * .6, size, size * .7)); dirty = true; return; }
+  const [Y, Mo, D] = SUN.date.split("-").map(Number), h = Math.floor(SUN.hr), mi = Math.round((SUN.hr - h) * 60);
+  const lat = GEO ? GEO.lat : 50.5, lng = GEO ? GEO.lng : 4.0, p_ = solar(lat, lng, new Date(Y, Mo - 1, D, h, mi));
+  const azm = (p_.az - NORD) * R_, el = p_.el * R_;
+  const d = M(Math.sin(azm) * Math.cos(el), Math.cos(azm) * Math.cos(el), Math.sin(el));
+  sun.position.copy(center).add(d.multiplyScalar(size * 2));
+  const up = Math.max(0, Math.sin(el)); sun.intensity = p_.el > 0 ? 0.3 + 0.8 * Math.min(1, up * 1.6) : 0;
+  hemi.intensity = p_.el > 0 ? 0.42 + 0.33 * Math.min(1, up * 2) : 0.22;
+  const warm = Math.max(0, Math.min(1, (14 - p_.el) / 14)); sun.color.setRGB(1, 1 - 0.28 * warm, 1 - 0.55 * warm);
+  $("sunLbl").textContent = (p_.el > 0 ? "Soleil au " + DIR_(p_.az) + ", " + Math.round(p_.el) + "° de haut ; les ombres partent vers le " + DIR_(p_.az + 180) + "."
+    : "Le soleil est couché à cette heure-là.") + (GEO ? "" : " Nord non renseigné : le haut du plan est pris pour le nord.");
+  dirty = true; }
+$("sunNeutral").onclick = () => { SUN.real = false; applySun(); };
+$("sunReal").onclick = () => { SUN.real = true; applySun(); };
+$("sunDate").onchange = () => { SUN.date = $("sunDate").value || today(); applySun(); };
+$("sunHr").oninput = () => { SUN.hr = +$("sunHr").value; applySun(); };
+$("sunNow").onclick = () => { const d = new Date(); SUN.date = today(); SUN.hr = Math.max(5, Math.min(22, Math.round((d.getHours() + d.getMinutes() / 60) * 4) / 4)); SUN.real = true; applySun(); };
+applySun();
+const NV = M(-Math.sin(NORD * R_), Math.cos(NORD * R_), 0); let compA = 0;
+function compass(){ const a = controls.target.clone(), b = a.clone().add(NV.clone().multiplyScalar(Math.max(1, size * .1)));
+  const pa = a.project(cam), pb = b.project(cam), dx = pb.x - pa.x, dy = (pb.y - pa.y) / (cam.aspect || 1);
+  if (Math.hypot(dx, dy) > 1e-5) compA = Math.atan2(dx * (cam.aspect || 1), pb.y - pa.y) / R_;
+  $("needle").setAttribute("transform", "rotate(" + compA.toFixed(1) + ")"); }
+$("compass").onclick = () => { const f = (n, a) => n + " : " + DIR_(a); toast(GEO ? "La façade avant regarde vers le " + DIR_(180 + NORD) + ", l'arrière vers le " + DIR_(NORD) +
+  ", la gauche vers le " + DIR_(270 + NORD) + ", la droite vers le " + DIR_(90 + NORD) + "." : "Nord du projet pas encore renseigné : la flèche montre le haut du plan."); };
+
+// ---------- demande de rendu Krea depuis une caméra
+const PH = SH.map((s_, i) => ({s: s_, i})).filter(x => x.s.photo);
+const AMB = [["soleil", "Ensoleillé"], ["doux", "Ciel doux"], ["couchant", "Coucher de soleil"], ["hiver", "Hiver"], ["pluie", "Après la pluie"], ["photo", "Comme la photo"]];
+let K = {mode: "batiment", photo: PH.length ? PH[0].i : null, amb: "soleil"};
+AMB.forEach(([k, t]) => { const b = document.createElement("button"); b.textContent = t; b.dataset.k = k; b.onclick = () => { K.amb = k; kSync(); }; $("kAmb").appendChild(b); });
+PH.forEach(x => { const o = document.createElement("option"); o.value = x.i; o.textContent = x.s.name.replace(/^Photo [^—]*— /, ""); $("kPhoto").appendChild(o); });
+if (!PH.length) { $("kModeP").disabled = true; $("kModeP").title = "Aucune photo jointe à la maquette"; }
+function curCam(){ return camEdit && camEdit.id ? cams.find(x => x.id === camEdit.id) : null; }
+function kSync(){ const c = curCam();
+  $("kModeB").classList.toggle("on", K.mode === "batiment"); $("kModeP").classList.toggle("on", K.mode === "photo"); $("kPhotoBox").hidden = K.mode !== "photo";
+  if (K.mode === "batiment" && K.amb === "photo") K.amb = "soleil";
+  $("kAmb").querySelectorAll("button").forEach(b => { b.classList.toggle("on", b.dataset.k === K.amb); b.hidden = b.dataset.k === "photo" && K.mode !== "photo"; });
+  if (K.photo != null) $("kPhoto").value = K.photo;
+  const calOk = c && c.photo != null && +c.photo === +K.photo;
+  $("kCalibInfo").textContent = K.mode !== "photo" ? "" : calOk ? "✓ Caméra calée sur cette photo. Vous pouvez reprendre le calage si besoin." : "À faire d'abord : superposer la maquette à la photo.";
+  $("kCalib").textContent = calOk ? "Reprendre le calage" : "Caler la caméra sur la photo";
+  $("kSun").textContent = SUN.real ? "Soleil : le " + new Date(SUN.date + "T12:00").toLocaleDateString("fr-BE", {day: "numeric", month: "long"}) + " à " + hLabel(SUN.hr) + (GEO ? ", orienté sur le vrai nord" : "") + " (réglable dans Vues → Soleil)."
+    : K.mode === "photo" ? "Lumière : celle de la photo." : "Lumière : celle de l'ambiance choisie (le soleil réel se règle dans Vues → Soleil).";
+  $("kOk").disabled = K.mode === "photo" && !calOk; }
+function openKrea(mode){ const c = curCam(); if (!c) return; if (mode) K.mode = mode; if (K.mode === "photo" && K.amb === "soleil") K.amb = "photo";
+  $("kT").textContent = "Rendu Krea — " + (c.name || "caméra"); kSync(); openSheet($("mKrea")); document.body.classList.add("krea"); }
+$("cKrea").onclick = () => { $("cSave").click(); if (calibK == null) openKrea(); };   // la vue affichée est enregistrée, puis la fiche s'ouvre
+$("kModeB").onclick = () => { K.mode = "batiment"; kSync(); };
+$("kModeP").onclick = () => { K.mode = "photo"; if (K.amb === "soleil") K.amb = "photo"; kSync(); };
+$("kPhoto").onchange = () => { K.photo = +$("kPhoto").value; kSync(); };
+$("kCancel").onclick = () => closeSheets();
+$("kCalib").onclick = async () => { const c = curCam(); if (!c || K.photo == null) return; closeSheets(); const L = +$("cLens").value;
+  calibK = K.photo; frameAR = await imgAR(SH[K.photo].src); showFrame(true); useLens(L); $("ovR").value = 50; setOverlay(SH[K.photo].src, "Photo"); camBar(true, c);
+  toast("Tournez, zoomez et réglez la focale jusqu'à ce que la maquette se pose sur la photo, puis « Valider le calage »."); };
+$("kOk").onclick = async () => { const c = curCam(); if (!c) return;
+  if (!CM || !CM.sendToClaude) { toast("L'envoi n'est pas disponible ici : ouvrez la page sur claude.ai."); return; }
+  try { const can = await CM.canSendToClaude(); if (can !== "available") { toast("L'envoi à Claude n'est pas disponible pour l'instant."); return; } } catch (e) {}
+  const v = (window.VERSIONS || []).length > 1 ? curVersion : null, ph = K.mode === "photo" ? SH[K.photo] : null;
+  const prm = ["id=" + c.id, "nom=" + (c.name || ""), "mode=" + K.mode, ph ? "photo=" + K.photo + ":" + ph.name.replace(/[;\]]/g, " ") : null, "ambiance=" + K.amb,
+    "soleil=" + (SUN.real ? sunMoment() : "ambiance"), "cadre=" + (c.ar || 1.6).toFixed(3), v ? "version=" + v : null].filter(Boolean).join("; ");
+  const note = $("kNote").value.trim();
+  const txt = "Demande de rendu Krea (visionneuse) :\nK. [krea:cam:" + c.pos.map(x => (+x).toFixed(2)).join(",") + ">" + c.target.map(x => (+x).toFixed(2)).join(",") + "|" + c.lens + "mm] " + prm + (note ? "\nRemarque : " + note : "");
+  try { const anchor = await CM.anchorFor($("title")); await CM.sendToClaude({anchor, text: txt}); c.sent = true; saveCams(); $("kNote").value = ""; closeSheets();
+    toast("Demande envoyée. Le rendu arrivera dans la conversation et sous cette caméra."); }
+  catch (e) { toast(e && e.code === "consent_required" ? "Autorisez la page à commenter, puis réessayez." : "L'envoi a échoué (" + (e && e.code || "erreur") + ")."); } };
+
+(function loop(){ requestAnimationFrame(loop); if (anim) anim(); controls.update(); renderer.render(scene, cam); compass(); if (dirty || anim) { placeMarks(); dirty = false; } })();
 resize();
 }
 </script>
@@ -2638,6 +2863,26 @@ def cmd_viewer(a):
                            "clip": [0, -100, 100, 0], "photo": True,
                            "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()})
     open(os.path.join(a.out, "sheets.js"), "w").write("window.SHEETS=" + json.dumps(sheets, ensure_ascii=False).replace("<", "\\u003c") + ";\n")
+    # nord réel (config.json → geo), rendus Krea reçus, caméras déjà envoyées
+    ex = {}
+    if getattr(a, "config", None) and os.path.exists(a.config):
+        g_ = json.load(open(a.config)).get("geo")
+        if g_: ex["GEO"] = {k: g_[k] for k in ("lat", "lng", "nord_plan", "tz") if k in g_}
+    if getattr(a, "cameras", None) and os.path.exists(a.cameras):
+        cs = json.load(open(a.cameras)); cs = cs.get("cameras", cs) if isinstance(cs, dict) else cs
+        ex["CAMERAS"] = [{"id": c.get("id") or "s" + str(i + 1), "name": c.get("note") or c.get("name") or f"Vue {i + 1}", "pos": c["pos"], "target": c["target"],
+                          "lens": c.get("lens", 28), **({"ar": c["ar"]} if c.get("ar") else {}), **({"photo": c["photo"]} if c.get("photo") is not None else {})}
+                         for i, c in enumerate(cs)]
+    if getattr(a, "renders", None) and os.path.exists(a.renders):
+        from PIL import Image
+        import io
+        rs = []
+        for r_ in json.load(open(a.renders)):
+            im = Image.open(r_["file"]).convert("RGB"); im.thumbnail((1800, 1800)); buf = io.BytesIO(); im.save(buf, "JPEG", quality=85)
+            rs.append({"id": r_.get("id") or os.path.basename(r_["file"]), "title": r_.get("title", "Rendu Krea"), "cam": r_["cam"],
+                       "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()})
+        ex["RENDERS"] = rs
+    open(os.path.join(a.out, "extras.js"), "w").write("".join(f"window.{k}=" + json.dumps(v, ensure_ascii=False).replace("<", "\\u003c") + ";\n" for k, v in ex.items()) or "\n")
     qs = json.load(open(a.questions)) if a.questions and os.path.exists(a.questions) else []
     open(os.path.join(a.out, "questions.js"), "w").write("window.QUESTIONS=" + json.dumps(qs, ensure_ascii=False).replace("<", "\\u003c") + ";\n")
     open(os.path.join(a.out, "index.html"), "w").write(VIEWER_HTML.replace("__TITLE__", t))
@@ -2656,6 +2901,95 @@ def cmd_cams(a):
     out["cameras"] = cams
     json.dump(out, open(a.out, "w"), ensure_ascii=False, indent=1)
     print(json.dumps(out, ensure_ascii=False, indent=1))
+
+# ----------------------------------------------------------------- rendus Krea demandés depuis la visionneuse
+KREA_AMB = {
+    "soleil":   ("Sunny late-spring day, clear blue sky with a few light clouds, crisp natural shadows", {"sun_elevation": 38, "front": 125}),
+    "doux":     ("Soft bright overcast light, luminous diffuse sky, gentle soft shadows", {"sun_elevation": 30, "front": 140, "sun_strength": 1.2, "haze": 4.0}),
+    "couchant": ("Golden hour just before sunset, warm low sunlight grazing the facades, long soft shadows, glowing warm sky", {"sun_elevation": 6, "front": 115}),
+    "hiver":    ("Clear winter day, cold crisp light, bare deciduous trees, light frost on the lawn", {"sun_elevation": 14, "front": 130}),
+    "pluie":    ("Just after a rain shower, wet reflective paving, dramatic clearing sky with sunlight breaking through", {"sun_elevation": 24, "front": 135, "sun_strength": 2.2}),
+    "photo":    ("Match the lighting, sun direction, colours, white balance, weather and grain of the photograph exactly", {"sun_elevation": 30, "front": 125}),
+}
+
+def parse_krea(text):
+    """« K. [krea:cam:x,y,z>tx,ty,tz|28mm] id=…; nom=…; mode=…; … » (+ « Remarque : … ») → liste de demandes."""
+    out = []
+    for m in re.finditer(r"\[krea:cam:(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)>(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)\|([\d.]+)mm\]\s*([^\n]*)(?:\n\s*Remarque\s*:\s*([^\n]*))?", text):
+        v = [float(g) for g in m.groups()[:7]]
+        kv = {}
+        for part in m.group(8).split(";"):
+            k_, _, val = part.partition("=")
+            if k_.strip(): kv[k_.strip()] = val.strip()
+        ph = kv.get("photo")
+        out.append({"id": kv.get("id") or f"k{len(out) + 1}", "name": kv.get("nom") or f"vue{len(out) + 1}", "pos": v[:3], "target": v[3:6], "lens": v[6],
+                    "mode": kv.get("mode", "batiment"), "photo": int(ph.split(":")[0]) if ph and ph.split(":")[0].isdigit() else None,
+                    "photo_name": ph.split(":", 1)[1] if ph and ":" in ph else None, "ambiance": kv.get("ambiance", "soleil"),
+                    "soleil": kv.get("soleil", "ambiance"), "ar": float(kv.get("cadre", 1.6)), "version": kv.get("version"),
+                    "note": (m.group(9) or "").strip()})
+    return out
+
+def krea_prompt(req, cfg):
+    k = cfg.get("krea", {})
+    desc = k.get("description") or "the materials and colours shown in the source image"
+    keep = ("Keep EXACTLY the building geometry, camera position, framing and perspective, the roof shape, and every window and door "
+            "(position, size, glazing divisions, frame colour). Do not add, remove, move or resize any opening, do not change the materials.")
+    amb = KREA_AMB.get(req["ambiance"], KREA_AMB["soleil"])[0]
+    note = (" " + req["note"].rstrip(".") + ".") if req.get("note") else ""
+    extra = (" " + k["extra"].rstrip(".") + ".") if k.get("extra") else ""
+    if req["mode"] == "photo":
+        return (f"This is a real photograph into which a 3D model of a planned house has been inserted. Make the house look as if it had truly been "
+                f"photographed there: same light, sun direction, shadows, white balance, depth of field, sharpness and grain as the rest of the photo; "
+                f"add realistic contact shadows and ground transitions, slight weathering. The house: {desc}. {keep} "
+                f"Keep every other part of the photograph unchanged (street, neighbouring buildings, sky, trees, cars). {amb}.{extra}{note}")
+    ground = "" if cfg.get("site") else " Replace the plain ground with a well-kept lawn, a simple paved path to the entrance and low planting; quiet residential street context."
+    return (f"Photorealistic architectural photograph of this house, professional real-estate photography, natural colours, sharp details. "
+            f"The house: {desc}. {keep} {amb}.{ground}{extra}{note}")
+
+def cmd_krea(a):
+    """Prépare une demande de rendu Krea venue de la visionneuse : beauty.json (caméra, soleil réel ou d'ambiance, cadre, fond
+    transparent pour une photo), commande Blender, prompt ; --composite incruste le rendu transparent dans la photo."""
+    if a.composite:
+        from PIL import Image
+        ph = Image.open(a.photo).convert("RGB"); rd = Image.open(a.composite).convert("RGBA").resize(ph.size, Image.LANCZOS)
+        ph.paste(rd, (0, 0), rd); ph.save(a.out, quality=93); print(json.dumps({"composite": a.out, "size": ph.size})); return
+    txt = open(a.text).read() if os.path.exists(a.text) else a.text
+    cfg = json.load(open(a.config)) if a.config and os.path.exists(a.config) else {}
+    reqs = parse_krea(txt)
+    if not reqs: sys.exit("aucune demande [krea:…] trouvée dans le texte")
+    geo = cfg.get("geo"); res = []
+    for q in reqs:
+        d = os.path.join(a.out, re.sub(r"[^\w-]+", "_", q["name"]) or q["id"]); os.makedirs(d, exist_ok=True)
+        W = 1600 if q["ar"] >= 1 else int(round(1600 * q["ar"])); H = int(round(W / q["ar"]))
+        B = {"cameras": [{"name": "base", "pos": q["pos"], "target": q["target"], "lens": q["lens"], **({"exact": True} if q["mode"] == "photo" else {})}],
+             "size": f"{W}x{H}"}
+        if q["mode"] == "photo": B["transparent"] = True
+        if q["soleil"] not in ("", "ambiance") and geo:
+            B["geo"] = geo; B["sun_time"] = q["soleil"]
+            az, el, _ = sun_in_model(geo, q["soleil"])
+            if el < 2: B["warning"] = "soleil couché ou très bas à cette heure : lumière de fin de journée"
+        else:   # soleil d'ambiance : de 3/4 face par rapport à la caméra, pour faire ressortir la brique
+            pr = KREA_AMB.get(q["ambiance"], KREA_AMB["soleil"])[1]
+            head = math.degrees(math.atan2(q["target"][0] - q["pos"][0], q["target"][1] - q["pos"][1]))   # cap de la caméra, depuis +y horaire
+            B["sun_azimuth"] = round((head + 180 + pr["front"] - 180 + 360) % 360, 1); B["sun_elevation"] = pr["sun_elevation"]
+            for k_ in ("sun_strength", "haze"):
+                if k_ in pr: B[k_] = pr[k_]
+        bj = os.path.join(d, "beauty.json"); json.dump(B, open(bj, "w"), indent=1, ensure_ascii=False)
+        glb = a.glb or "sortie/<Projet>.glb"
+        base = os.path.join(d, "base.png" if q["mode"] == "photo" else "base.jpg")
+        r = {"demande": q, "dossier": d, "beauty": bj,
+             "blender": f"python3 plan3d.py blender --glb {glb} --beauty {bj} --render {base} --samples {a.samples}",
+             "image_base": os.path.splitext(base)[0] + "_base" + (".png" if q["mode"] == "photo" else ".jpg"),
+             "prompt": krea_prompt(q, cfg), "modele_conseille": "Nano Banana Pro (édition d'image, sans « style transfer »)",
+             "renders_entry": {"file": os.path.join(d, "krea.jpg"), "title": q["ambiance"].capitalize(),
+                               "cam": {"id": q["id"], "name": q["name"], "pos": q["pos"], "target": q["target"], "lens": q["lens"], "ar": q["ar"],
+                                       **({"photo": q["photo"]} if q["photo"] is not None else {})}}}
+        if q["mode"] == "photo":
+            r["composite"] = f"python3 plan3d.py krea --composite {r['image_base']} --photo <photo d'origine> --out {os.path.join(d, 'incrustation.jpg')}"
+        if B.get("warning"): r["attention"] = B["warning"]
+        res.append(r)
+    json.dump(res, open(os.path.join(a.out, "demandes.json"), "w"), indent=1, ensure_ascii=False)
+    print(json.dumps(res, indent=1, ensure_ascii=False))
 
 # ----------------------------------------------------------------- sauvegarde du projet
 def project_files(cfg_path):
@@ -2731,11 +3065,18 @@ def main():
     p.add_argument("--base-name", default="A", help="nom de la version principale (--glb)")
     p.add_argument("--photos", help="photos.json : [{file, name, kind: existant|terrain, view: avant|arriere|gauche|droite}]")
     p.add_argument("--questions", help="questions.json : [{id, title, text, at:[x,y,z] (maquette), view, plan:{sheet, x, y} (dessin)}]")
+    p.add_argument("--config", help="config.json du projet : nord réel (geo) pour la boussole et le soleil")
+    p.add_argument("--cameras", help="cameras_rendu.json : caméras déjà posées, gardées d'une publication à l'autre")
+    p.add_argument("--renders", help="renders.json : [{file, title, cam:{id, name, pos, target, lens, ar, photo}}] rendus Krea à montrer sous leur caméra")
     p = sp.add_parser("pack"); p.add_argument("config"); p.add_argument("--out", default="sauvegarde")
     p = sp.add_parser("unpack"); p.add_argument("parts", nargs="+"); p.add_argument("--out", default="projet")
     p = sp.add_parser("cams"); p.add_argument("text", help="texte des commentaires (ou fichier)"); p.add_argument("--out", default="cameras_rendu.json")
+    p = sp.add_parser("krea", help="demande de rendu Krea venue de la visionneuse → beauty.json, commande Blender, prompt")
+    p.add_argument("text", nargs="?", default="", help="texte du commentaire (ou fichier)"); p.add_argument("--config"); p.add_argument("--glb")
+    p.add_argument("--out", default="krea"); p.add_argument("--samples", type=int, default=96)
+    p.add_argument("--composite", help="rendu transparent (PNG) à incruster"); p.add_argument("--photo", help="photo d'origine pour --composite")
     a = ap.parse_args()
-    {"inspect": cmd_inspect, "pdf2dxf": cmd_pdf2dxf, "build": cmd_build, "blender": cmd_blender, "viewer": cmd_viewer, "cams": cmd_cams, "pack": cmd_pack, "unpack": cmd_unpack}[a.cmd](a)
+    {"inspect": cmd_inspect, "pdf2dxf": cmd_pdf2dxf, "build": cmd_build, "blender": cmd_blender, "viewer": cmd_viewer, "cams": cmd_cams, "krea": cmd_krea, "pack": cmd_pack, "unpack": cmd_unpack}[a.cmd](a)
 
 if __name__ == "__main__":
     main()
