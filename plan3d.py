@@ -2283,6 +2283,10 @@ body.split #stage{bottom:calc(50% + var(--tb) / 2 + env(safe-area-inset-bottom) 
 #loupe div::before,#loupe div::after{content:"";position:absolute;background:#e8891a}#loupe div::before{left:9px;top:-8px;width:2px;height:34px}#loupe div::after{top:9px;left:-8px;height:2px;width:34px}@media(prefers-reduced-motion:reduce){#calMk .pm.wait{animation:none}}
 body.krea #camBar,body.krea #sunBar{display:none}
 #mKrea,#mBatch{max-height:62vh}#bCams button{font-size:13px}
+.micw{position:relative}.micw textarea{padding-right:52px}
+.mic{position:absolute;right:6px;top:6px;width:42px;height:42px;min-height:42px!important;padding:0!important;border-radius:50%!important;font-size:19px!important;flex:none}
+.mic.rec{background:#d23b2a!important;border-color:#d23b2a!important;color:#fff!important;animation:blink 1.2s infinite}
+.micp{font-size:12.5px;font-style:italic;opacity:.7;margin:2px 2px 4px}.mictip{font-size:12px;opacity:.65;margin:2px 2px 6px}
 #frameImg{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;opacity:.5;display:none}
 #frameG.img #frameImg{display:block}
 #sunLbl{font-size:12px;opacity:.8;margin-top:3px;line-height:1.3}
@@ -2432,7 +2436,7 @@ function toDoc(v){ const p = v.clone().project(cam); if (p.z > 1 || Math.abs(p.x
 // ---------- feuilles (menus) : une seule ouverte à la fois
 const sheets = ["mViews", "mQ", "mNote", "mSend", "mKrea", "mBatch"].map($);
 function openSheet(el){ sheets.forEach(s => s.classList.toggle("open", s === el && !el.classList.contains("open"))); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
-function closeSheets(){ sheets.forEach(s => s.classList.remove("open")); document.body.classList.remove("krea"); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
+function closeSheets(){ if (typeof micStop === "function") micStop(); sheets.forEach(s => s.classList.remove("open")); document.body.classList.remove("krea"); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
 function syncTb(){ $("bViews").classList.toggle("on", $("mViews").classList.contains("open")); $("bQ").classList.toggle("on", $("mQ").classList.contains("open")); }
 $("bViews").onclick = () => openSheet($("mViews"));
 document.querySelectorAll("#mViews [data-v]").forEach(b => b.onclick = () => { view(b.dataset.v); closeSheets(); });
@@ -2987,6 +2991,34 @@ $("bOk").onclick = async () => {
     cams.filter(c => BT.cams.has(c.id)).forEach(c => c.sent = true); saveCams(cams.filter(c => BT.cams.has(c.id))); $("btNote").value = ""; closeSheets();
     toast("Demande envoyée : " + lines.length + " image(s). Elles arriveront dans la Galerie."); }
   catch (e) { toast(e && e.code === "consent_required" ? "Autorisez la page à commenter, puis réessayez." : "L'envoi a échoué (" + (e && e.code || "erreur") + ")."); } };
+
+// ---------- dictée des commentaires et remarques (micro de la page ; sinon le micro du clavier du téléphone)
+let DICT = null, micT = null;
+const MICS = ["nX", "kNote", "btNote"].map(id => { const ta = $(id); if (!ta) return null;
+  const w = document.createElement("div"); w.className = "micw"; ta.parentNode.insertBefore(w, ta); w.appendChild(ta);
+  const b = document.createElement("button"); b.type = "button"; b.className = "mic"; b.textContent = "🎤"; b.hidden = true; b.setAttribute("aria-label", "Dicter"); w.appendChild(b);
+  const pv = document.createElement("div"); pv.className = "micp"; w.after(pv);
+  const tip = document.createElement("div"); tip.className = "mictip"; tip.hidden = true; tip.textContent = "Pour dicter : touchez le micro 🎤 du clavier de votre téléphone."; pv.after(tip);
+  b.onclick = () => micToggle(ta); return {ta, b, pv, tip}; }).filter(Boolean);
+function micOff(){ MICS.forEach(m => { m.b.hidden = true; m.tip.hidden = false; }); }
+function micDraw(){ const on = DICT && DICT.active(); MICS.forEach(m => { const me = on && micT === m.ta; m.b.classList.toggle("rec", !!me); m.b.textContent = me ? "⏹" : "🎤"; m.b.setAttribute("aria-label", me ? "Arrêter la dictée" : "Dicter"); if (!me) m.pv.textContent = ""; }); }
+function micToggle(ta){ if (!DICT) return;
+  if (DICT.active() && micT === ta) { DICT.stop().catch(() => {}); return; }
+  if (DICT.active()) DICT.stop().catch(() => {});
+  micT = ta; const p = DICT.start(); micDraw();   // appelé directement depuis le toucher, rien d'attendu avant
+  p.catch(e => { const c = e && e.code; micDraw();
+    if (c === "not_granted") { toast("Micro refusé pour cette page : la dictée reste coupée (menu Permissions de l'artifact pour la rétablir)."); micOff(); }
+    else if (c === "unavailable") micOff();
+    else if (c === "rate_limited") toast("Dictée occupée, réessayez dans un instant.");
+    else if (c && c !== "stopped" && c !== "dismissed") toast("La dictée n'a pas marché (" + c + ")."); }); }
+(async () => { let d = null; try { d = await window.claude?.use?.("dictation"); } catch (e) {}
+  if (!d) { if (matchMedia("(pointer:coarse)").matches) MICS.forEach(m => m.tip.hidden = false); return; }
+  DICT = d; MICS.forEach(m => m.b.hidden = false);
+  d.onPartial(({text}) => { const m = MICS.find(x => x.ta === micT); if (m) m.pv.textContent = text; });
+  d.onFinal(({text}) => { if (!micT) return; micT.value = micT.value ? micT.value + text : text.replace(/^\s+/, ""); micT.dispatchEvent(new Event("input")); });
+  d.onState(({state, reason}) => { micDraw(); if (state === "idle" && reason === "unavailable") micOff(); });
+})();
+function micStop(){ if (DICT && DICT.active()) DICT.stop().catch(() => {}); }
 
 // ---------- mise en page : la 3D reste visible au-dessus du panneau ouvert (téléphone surtout)
 function layout(){ const H = innerHeight, vis = el => el && !el.hidden && getComputedStyle(el).display !== "none";
