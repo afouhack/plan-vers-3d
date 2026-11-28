@@ -2,7 +2,7 @@
 
 Fiche du skill plan-vers-3d. À lire avant de publier ou de mettre à jour la maquette d'un projet.
 
-Tous les projets vivent dans **un seul artifact, « Atelier 3D »** (slug `6e947eb3-64d1-4fc0-b489-4bb342b66edc`, https://claude.ai/artifact/Eez5Gb1bwwazcd9WpLMyvB). L'utilisateur l'ouvre toujours au même endroit ; le titre en haut (▾) change de projet. Ne crée plus une visionneuse par projet : ajoute ou mets à jour le projet dans l'Atelier. S'il est introuvable (`get_artifact` répond non trouvé), recrée-le comme ci-dessous et dis-le.
+Tous les projets vivent dans **un seul artifact, « Atelier 3D »**, qui s'ouvre sur une **page d'accueil** (cartes des projets avec vignette, phase, date, demandes en cours, et « ＋ Nouveau projet ») (slug `6e947eb3-64d1-4fc0-b489-4bb342b66edc`, https://claude.ai/artifact/Eez5Gb1bwwazcd9WpLMyvB). L'utilisateur l'ouvre toujours au même endroit ; le titre en haut (▾) change de projet. Ne crée plus une visionneuse par projet : ajoute ou mets à jour le projet dans l'Atelier. S'il est introuvable (`get_artifact` répond non trouvé), recrée-le comme ci-dessous et dis-le.
 
 La page ne charge que le projet ouvert (ses fichiers, environ 1 à 10 Mo) : la liste des autres ne pèse que quelques lignes, l'Atelier ne s'alourdit pas avec le nombre de projets. Allocation : 1 Go et 5 000 fichiers par artifact (`list_assets` → `usage`).
 
@@ -47,3 +47,12 @@ Messages que tu peux recevoir (toujours précédés de `[projet:<id> — <nom>]`
 **Formats** : cadres 16:10, 16:9, 4:3, A4 portrait, A4 paysage, carré (champ `ar` des caméras ; `plan3d.py krea` rend à ce rapport). **Téléchargement** des images depuis la galerie et **image de la vue** (Vues → Outils) : capacité `downloads`.
 
 Capacités de l'Atelier : `{"comments": {"customAnchors": true}, "db": {"rules": [{"path": "projets", "read": "view", "write": "admin"}]}, "user": {}, "assets": {}, "dictation": {}, "downloads": true}`.
+
+## Nouveau projet créé depuis l'accueil
+
+L'utilisateur remplit nom, client, adresse, situation (existant / terrain nu), remarque, et dépose ses photos (dossier ou fichiers). L'appli crée `projets/<id>` (`phase: "plans à recevoir"`, `scripts: []`, `client`, `adresse`, `situation`, `remarque`, `plans_annonces`), range les photos réduites dans `projets/<id>/galerie/photo-n` (`kind: "photo"`) et m'envoie : `[projet:<id> — <nom>] Nouveau projet créé depuis l'Atelier : … ; plans annoncés : …`.
+
+**Les plans ne passent pas par l'appli** : mon espace de travail ne peut pas télécharger les fichiers de l'artifact, et `read_asset` met le contenu dans la conversation (inutilisable pour un DXF). L'appli lui demande donc de les joindre dans la conversation (📎). À réception :
+1. Regarde les photos (`read_asset`, ≤ 1 Mo chacune) pour les matériaux et l'environnement ; pour un calage ou une incrustation, il faudra l'original en pièce jointe.
+2. Démarre le projet normalement (`docs/demarrage.md`), avec l'**id existant** et l'adresse pour le vrai nord.
+3. À la première maquette, complète `projets/<id>` (`update`, `ifVersion` : `scripts`, `fichiers`, `phase`, `titre`) : la carte quitte « en préparation » et le projet s'ouvre. Passe sa demande « Nouveau projet » à `faite`.

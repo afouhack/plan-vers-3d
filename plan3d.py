@@ -2433,7 +2433,7 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
   <div class="row" style="margin-top:6px"><button id="prDel">🗑 Retirer (touchez un élément)</button><button id="prClr">Tout retirer</button></div>
   <div class="small" id="prN"></div><div class="row"><button id="prOk" class="pri">Terminé</button></div></div>
 
-<div class="sheet" id="mProj" role="dialog"><h2 style="font-size:14px;opacity:1">Projets de l'Atelier</h2><div id="pjList"></div>
+<div class="sheet" id="mProj" role="dialog"><h2 style="font-size:14px;opacity:1">Projets de l'Atelier</h2><div class="row" style="margin-bottom:8px"><button id="pjHome">🏠 Accueil de l'Atelier</button></div><div id="pjList"></div>
   <div class="small">Un nouveau projet ? Envoie-moi ses plans dans une conversation : je l'ajoute ici.</div></div>
 
 <div class="sheet" id="mSend" role="dialog"><h2>Envoyer à Claude</h2><p id="sX"></p>
@@ -3017,7 +3017,7 @@ function galSync(){
   const emb = (window.GALLERY || []).concat(RENDERS.map(r => ({id: r.id, kind: "krea", title: r.title, src: r.src, cam: r.cam && r.cam.id, camName: r.cam && r.cam.name})));
   const seen = new Set(); GAL = GALDB.concat(emb).filter(g => galSrc(g) && !seen.has(g.id) && seen.add(g.id)).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
   if (typeof demSync === "function") demSync(); else { $("gBadge").hidden = !GAL.length; $("gBadge").textContent = GAL.length; } if (!$("gal").hidden) galRender(); if (camEdit) rendersRow(curCam()); }
-function galCamName(g){ const c = cams.find(x => x.id === g.cam); return (c && c.name) || g.camName || "Sans caméra"; }
+function galCamName(g){ const c = cams.find(x => x.id === g.cam); return (c && c.name) || g.camName || (g.kind === "photo" ? "Photos de référence" : g.kind === "pdf" ? "Planches" : "Sans caméra"); }
 function galRender(){ $("galSub").hidden = galTab !== "img";
   if (galTab !== "img") { const body = $("galBody"); body.innerHTML = ""; (galTab === "cam" ? camsTab : demTab)(body); return; }
   const vs = [...new Set(GAL.map(g => g.version).filter(Boolean))];
@@ -3138,7 +3138,8 @@ if (PJ && window.PROJETS) { document.body.classList.add("atelier");
       b.append(t, sm); b.className = p.id === PJ.id ? "on" : ""; b.onclick = () => { if (p.id === PJ.id) { closeSheets(); return; }
         try { localStorage.setItem("atelier:dernier", p.id); } catch (e) {} location.hash = p.id; location.reload(); }; L.appendChild(b); });
     openSheet($("mProj")); });
-  addEventListener("hashchange", () => { const h = location.hash.slice(1).replace(/^client-?/, ""); if (h && h !== PJ.id && window.PROJETS.some(p => p.id === h)) location.reload(); }); }
+  $("pjHome").onclick = () => { location.hash = "accueil"; location.reload(); };
+}
 if (CLIENT) document.body.classList.remove("atelier");
 
 // ---------- Notes : commenter, questions de Claude, brouillons, envoi
@@ -3454,28 +3455,118 @@ resize();
 </html>
 """
 
-ATELIER_BOOT = """<div id="boot" style="position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font:15px/1.5 system-ui;background:light-dark(#eef1f3,#14171b);color:light-dark(#1d2329,#e6e9ec)"><div><b style="font-size:18px">Atelier 3D</b><p id="bootMsg">Chargement du projet…</p></div></div>
+ATELIER_BOOT = """<style>
+#home{position:fixed;inset:0;z-index:50;overflow-y:auto;background:light-dark(#eef1f3,#14171b);color:light-dark(#1d2329,#e6e9ec);font:15px/1.45 system-ui}
+#home .in{max-width:980px;margin:0 auto;padding:calc(22px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom))}
+#home h1{font-size:26px;margin:0}#home .sub{opacity:.7;margin:2px 0 18px}
+#home .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+#home .card{background:light-dark(#fff,#1d2329);border:1px solid light-dark(#d2d9df,#2d353d);border-radius:14px;overflow:hidden;cursor:pointer;text-align:left;padding:0;color:inherit;font:inherit;display:flex;flex-direction:column}
+#home .card .th{aspect-ratio:16/10;background:light-dark(#dfe5ea,#262d35) center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:30px;position:relative}
+#home .card .bd{padding:10px 12px 12px}#home .card b{display:block;font-size:15px}#home .card small{display:block;opacity:.7;font-size:12.5px;margin-top:2px}
+#home .tag{position:absolute;left:8px;top:8px;font:700 11px system-ui;background:#fdf0d5;color:#8a5a00;border-radius:9px;padding:2px 8px}#home .tag.prep{background:#e8eef8;color:#2a4f8f}
+#home .card.new{border:2px dashed #c2410c;align-items:center;justify-content:center;min-height:170px;color:#c2410c;font-weight:700;background:transparent}
+#home .card.new span{font-size:34px;line-height:1}
+#np{background:light-dark(#fff,#1d2329);border:1px solid light-dark(#d2d9df,#2d353d);border-radius:16px;padding:16px;margin-top:16px}
+#np h2{margin:0 0 10px;font-size:18px}#np label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}
+#np input[type=text]{width:100%;box-sizing:border-box;font:16px system-ui;min-height:44px;border-radius:10px;border:1px solid light-dark(#c9d1d8,#3a434c);background:transparent;color:inherit;padding:0 10px}
+#np textarea{width:100%;box-sizing:border-box;font:16px system-ui;min-height:60px;border-radius:10px;border:1px solid light-dark(#c9d1d8,#3a434c);background:transparent;color:inherit;padding:8px 10px}
+#np .seg{display:flex;gap:6px}#np .seg button,#np .row button{flex:1;min-height:44px;border-radius:10px;border:1px solid light-dark(#c9d1d8,#3a434c);background:transparent;color:inherit;font:600 14px system-ui;cursor:pointer}
+#np .seg button.on{border-color:#c2410c;box-shadow:inset 0 0 0 1px #c2410c;background:light-dark(#fbebe5,#3a2620)}
+#drop{margin-top:6px;border:2px dashed light-dark(#b9c3cc,#45505b);border-radius:14px;padding:18px;text-align:center;cursor:pointer}#drop.over{border-color:#2d6cdf;background:light-dark(#eef3fb,#1c2533)}
+#np .files{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#np .files img{width:72px;height:54px;object-fit:cover;border-radius:6px}
+#np .plans{font-size:13px;margin-top:8px;padding:8px 10px;border-radius:10px;background:light-dark(#fdf6e7,#2c2618)}
+#np .row{display:flex;gap:8px;margin-top:14px}#np .row .pri{background:#2d6cdf;border-color:#2d6cdf;color:#fff}
+#np .msg{font-size:13.5px;margin-top:10px}
+</style>
+<div id="home"><div class="in"><h1>Atelier 3D</h1><div class="sub" id="hSub">Chargement…</div><div class="cards" id="hCards"></div><div id="npBox"></div></div></div>
 <script>
 (async () => {
-  const msg = t => { document.getElementById("bootMsg").textContent = t; };
-  const runJS = t => { const s = document.createElement("script"); s.textContent = t; document.head.appendChild(s); };
+  const $h = id => document.getElementById(id), runJS = t => { const s = document.createElement("script"); s.textContent = t; document.head.appendChild(s); };
+  const msg = t => { $h("hSub").textContent = t; };
+  const esc = t => String(t == null ? "" : t).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
   let db = null; try { db = await (window.claude && window.claude.use ? window.claude.use("db") : null); } catch (e) {}
   if (!db) { msg("L'Atelier s'ouvre sur claude.ai, connecté à votre compte."); return; }
   let P = [];
   try { const snap = await Promise.race([db.collection("projets").get(), new Promise((_, no) => setTimeout(() => no("lent"), 12000))]);
     P = snap.docs.filter(d => d.exists).map(d => Object.assign({id: d.id}, d.data())).sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))); }
   catch (e) { msg("La liste des projets ne répond pas pour l'instant. Rouvrez la page dans un moment."); return; }
-  if (!P.length) { msg("Aucun projet pour l'instant. Envoyez-moi les plans d'un projet dans une conversation : je l'ajoute ici."); return; }
+  window.ATELIER_URL = "__ATELIER_URL__";
+  window.PROJETS = P.map(p => ({id: p.id, nom: p.nom, phase: p.phase, date: p.date}));
   let id = location.hash.slice(1); if (/^client/.test(id)) { window.CLIENT_MODE = true; id = id.replace(/^client-?/, ""); }
-  window.ATELIER_URL = "__ATELIER_URL__"; try { id = id || (window.CLIENT_MODE ? "" : localStorage.getItem("atelier:dernier")) || ""; } catch (e) {}
-  const pj = P.find(p => p.id === id) || P[0]; try { if (!window.CLIENT_MODE) localStorage.setItem("atelier:dernier", pj.id); } catch (e) {}
-  window.PROJETS = P.map(p => ({id: p.id, nom: p.nom, phase: p.phase, date: p.date})); window.PROJET = {id: pj.id, nom: pj.nom || pj.id};
-  document.title = (pj.titre || pj.nom || "Projet") + " — Atelier 3D"; document.getElementById("title").textContent = pj.titre || pj.nom || "Projet";
-  try { for (const [i, a] of (pj.scripts || []).entries()) { msg("Chargement de « " + (pj.nom || pj.id) + " »… " + (i + 1) + "/" + pj.scripts.length);
-      const r = await fetch("/_blob/" + a); if (!r.ok) throw new Error(a); runJS(await r.text()); } }
-  catch (e) { msg("Un fichier du projet manque (" + e.message + "). Dites-le-moi dans la conversation."); return; }
-  if (!window.MODEL_B64) { msg("La maquette de ce projet n'est pas encore là."); return; }
-  runJS(document.getElementById("app").textContent); document.getElementById("boot").remove();
+  if (id === "accueil") id = "";
+  addEventListener("hashchange", () => location.reload());
+
+  async function openProject(pj){
+    if (!pj.scripts || !pj.scripts.length) { msg("« " + (pj.nom || pj.id) + " » est en préparation : j'attends ses plans pour monter la maquette."); return false; }
+    window.PROJET = {id: pj.id, nom: pj.nom || pj.id};
+    document.title = (pj.titre || pj.nom || "Projet") + " — Atelier 3D"; document.getElementById("title").textContent = pj.titre || pj.nom || "Projet";
+    try { for (const [i, a] of pj.scripts.entries()) { msg("Ouverture de « " + (pj.nom || pj.id) + " »… " + (i + 1) + "/" + pj.scripts.length);
+        const r = await fetch("/_blob/" + a); if (!r.ok) throw new Error(a); runJS(await r.text()); } }
+    catch (e) { msg("Un fichier du projet manque (" + e.message + "). Dites-le-moi dans la conversation."); return false; }
+    if (!window.MODEL_B64) { msg("La maquette de ce projet n'est pas encore là."); return false; }
+    runJS(document.getElementById("app").textContent); document.getElementById("home").remove(); return true; }
+
+  if (id) { const pj = P.find(p => p.id === id); if (pj) { $h("hCards").innerHTML = ""; if (await openProject(pj)) return; }
+    else if (window.CLIENT_MODE) { msg("Ce projet n'existe plus."); return; } }
+  if (window.CLIENT_MODE) return;
+
+  // ---- accueil : cartes des projets
+  msg(P.length ? P.length + " projet" + (P.length > 1 ? "s" : "") : "Pas encore de projet : créez le premier.");
+  const C = $h("hCards"); C.innerHTML = "";
+  for (const p of P) { const b = document.createElement("button"); b.className = "card";
+    const prep = !p.scripts || !p.scripts.length;
+    b.innerHTML = '<div class="th">🏠' + (prep ? '<span class="tag prep">en préparation</span>' : '<span class="tag" hidden></span>') + '</div><div class="bd"><b>' + esc(p.nom || p.id) + '</b><small>' +
+      esc([p.phase ? "phase " + p.phase : null, p.date ? new Date(p.date).toLocaleDateString("fr-BE") : null].filter(Boolean).join(" · ")) + '</small></div>';
+    b.onclick = () => { location.hash = p.id; }; C.appendChild(b);
+    (async () => { try { const g = await db.collection("projets/" + p.id + "/galerie").orderBy("date", "desc").limit(6).get();
+        const im = g.docs.map(d => d.data()).find(x => x && x.asset && x.kind !== "pdf"); if (im) { const th = b.querySelector(".th"); th.style.backgroundImage = "url('/_blob/" + im.asset + "')"; th.firstChild.textContent = ""; }
+        const dm = await db.collection("projets/" + p.id + "/demandes").where("statut", "in", ["envoyee", "en_cours"]).get();
+        if (dm.size) { const t = b.querySelector(".tag"); t.hidden = false; t.textContent = "⏳ " + dm.size + " en cours"; } } catch (e) {} })(); }
+  const nb = document.createElement("button"); nb.className = "card new"; nb.innerHTML = "<span>＋</span>Nouveau projet"; nb.onclick = newProject; C.appendChild(nb);
+
+  // ---- nouveau projet
+  function newProject(){ const box = $h("npBox"); const st = {sit: "existant", photos: [], plans: []};
+    box.innerHTML = '<div id="np"><h2>Nouveau projet</h2>' +
+      '<label for="npN">Nom du projet</label><input type="text" id="npN" placeholder="ex. Marchisello">' +
+      '<label for="npC">Client (facultatif)</label><input type="text" id="npC">' +
+      '<label for="npA">Adresse ou commune</label><input type="text" id="npA" placeholder="sert au vrai nord et au relevé des abords">' +
+      '<label>Situation</label><div class="seg"><button data-s="existant" class="on">Bâtiment existant</button><button data-s="terrain">Terrain nu</button></div>' +
+      '<label>Plans et photos de référence</label><div id="drop">Glissez ici un dossier ou des fichiers<br><small>ou touchez pour choisir des photos</small></div>' +
+      '<input type="file" id="npF" accept="image/*,.pdf,.dxf,.dwg" multiple hidden>' +
+      '<div class="files" id="npPh"></div><div class="plans" id="npPl" hidden></div>' +
+      '<label for="npR">Remarque (facultatif)</label><textarea id="npR" placeholder="matériaux voulus, nombre de versions…"></textarea>' +
+      '<div class="row"><button id="npCancel">Annuler</button><button id="npOk" class="pri">Créer le projet</button></div><div class="msg" id="npM"></div></div>';
+    box.scrollIntoView({behavior: "smooth"}); $h("npN").focus();
+    box.querySelectorAll(".seg button").forEach(b => b.onclick = () => { st.sit = b.dataset.s; box.querySelectorAll(".seg button").forEach(x => x.classList.toggle("on", x === b)); });
+    const add = f => { if (!/\\.(dxf|dwg|pdf)$/i.test(f.name) && (/^image\\//.test(f.type) || /\\.(jpe?g|png|webp|heic)$/i.test(f.name))) { st.photos.push(f); const im = document.createElement("img"); im.alt = f.name; im.src = URL.createObjectURL(f); $h("npPh").appendChild(im); }
+      else if (/\\.(dxf|dwg|pdf)$/i.test(f.name)) { st.plans.push(f); const pl = $h("npPl"); pl.hidden = false;
+        pl.innerHTML = "<b>Plans repérés (" + st.plans.length + ")</b> : " + st.plans.map(x => esc(x.name)).join(", ") + "<br>Ceux-là, envoyez-les-moi dans la conversation avec le trombone 📎 : je ne peux récupérer un plan que par là."; } };
+    const walk = async (entry) => { if (entry.isFile) await new Promise(r => entry.file(f => { add(f); r(); }, r)); else if (entry.isDirectory) { const rd = entry.createReader(); let ents = [];
+        do { const batch = await new Promise(r => rd.readEntries(r, () => r([]))); ents = batch; for (const e of batch) await walk(e); } while (ents.length); } };
+    const dz = $h("drop"); dz.onclick = () => $h("npF").click(); $h("npF").onchange = e => [...e.target.files].forEach(add);
+    dz.ondragover = e => { e.preventDefault(); dz.classList.add("over"); }; dz.ondragleave = () => dz.classList.remove("over");
+    dz.ondrop = async e => { e.preventDefault(); dz.classList.remove("over"); const items = [...(e.dataTransfer.items || [])];
+      if (items.length && items[0].webkitGetAsEntry) { for (const it of items) { const en = it.webkitGetAsEntry(); if (en) await walk(en); } } else [...e.dataTransfer.files].forEach(add); };
+    $h("npCancel").onclick = () => { box.innerHTML = ""; };
+    $h("npOk").onclick = async () => { const nom = $h("npN").value.trim(); if (!nom) { $h("npM").textContent = "Donnez un nom au projet."; return; }
+      $h("npOk").disabled = true; const M = t => { $h("npM").textContent = t; };
+      const pid = nom.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) + "-" + Math.random().toString(36).slice(2, 6);
+      const now = new Date().toISOString().slice(0, 16);
+      let assets = null; try { assets = await window.claude.use("assets"); } catch (e) {}
+      const ph = [];
+      for (const [i, f] of st.photos.entries()) { M("Envoi des photos… " + (i + 1) + "/" + st.photos.length);
+        try { const bmp = await createImageBitmap(f); const k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height)), cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+          cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height); const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.85)); const up = assets ? await assets.upload(blob) : null; if (up && up.id) ph.push({nom: f.name, asset: up.id}); }
+        catch (e) {} }
+      try { await db.doc("projets/" + pid).set({nom, titre: nom, phase: "plans à recevoir", date: now, client: $h("npC").value.trim(), adresse: $h("npA").value.trim(), situation: st.sit, remarque: $h("npR").value.trim(), scripts: [], plans_annonces: st.plans.map(x => x.name)});
+        for (const [i, x] of ph.entries()) await db.doc("projets/" + pid + "/galerie/photo-" + (i + 1)).set({kind: "photo", title: x.nom, asset: x.asset, date: now});
+        await db.collection("projets/" + pid + "/demandes").add({date: now, statut: "envoyee", type: "projet", resume: "Nouveau projet : en attente des plans"}); }
+      catch (e) { M("Le projet n'a pas pu être créé (" + (e && e.code || "erreur") + ")."); $h("npOk").disabled = false; return; }
+      let sent = false; try { const cm = await window.claude.use("comments"); if (cm && cm.sendToClaude) { const anchor = await cm.anchorFor($h("npBox"));
+          await cm.sendToClaude({anchor, text: "[projet:" + pid + " — " + nom + "]\\nNouveau projet créé depuis l'Atelier : « " + nom + " »" + ($h("npC").value.trim() ? " ; client " + $h("npC").value.trim() : "") + ($h("npA").value.trim() ? " ; " + $h("npA").value.trim() : "") + " ; " + (st.sit === "terrain" ? "terrain nu" : "bâtiment existant") +
+            " ; " + ph.length + " photo(s) dans projets/" + pid + "/galerie" + (st.plans.length ? " ; plans annoncés : " + st.plans.map(x => x.name).join(", ") : "") + ($h("npR").value.trim() ? "\\nRemarque : " + $h("npR").value.trim() : "")}); sent = true; } } catch (e) {}
+      $h("np").innerHTML = "<h2>« " + esc(nom) + " » est créé</h2><p>" + ph.length + " photo(s) enregistrée(s) dans le projet." + (sent ? " Je suis prévenu." : "") + "</p><p><b>Dernière étape :</b> envoyez-moi les plans (DXF de préférence, sinon DWG ou PDF) dans la conversation avec le trombone 📎. Je monte la maquette et le projet s'ouvrira ici.</p>" +
+        (st.plans.length ? "<p>Plans à joindre : " + st.plans.map(x => esc(x.name)).join(", ") + "</p>" : "") + '<div class="row"><button onclick="location.reload()">Retour aux projets</button></div>'; }; }
 })();
 </script>"""
 
