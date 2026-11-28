@@ -2335,6 +2335,9 @@ body.client #fabNote,body.split #fabNote{display:none}body.galon #fabNote,body.g
 #loupe div::before,#loupe div::after{content:"";position:absolute;background:#e8891a}#loupe div::before{left:9px;top:-8px;width:2px;height:34px}#loupe div::after{top:9px;left:-8px;height:2px;width:34px}@media(prefers-reduced-motion:reduce){#calMk .pm.wait{animation:none}}
 body.krea #camBar,body.krea #sunBar{display:none}
 #mKrea,#mBatch{max-height:62vh}
+#homeBtn{position:fixed;z-index:6;left:10px;top:calc(8px + env(safe-area-inset-top));display:flex;align-items:center;gap:5px;height:36px;padding:0 11px 0 9px;border-radius:18px;border:1px solid var(--line);background:var(--bar);color:var(--ink);font:700 13px system-ui;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+#homeBtn svg{width:18px;height:18px;fill:none;stroke:var(--acc);stroke-width:2.2;stroke-linejoin:round}
+body.atelier #title{left:112px;max-width:calc(100% - 178px)}
 body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opacity:.6}
 #pjList button{display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;margin-bottom:6px;padding:8px 12px;min-height:54px}
 #pjList button small{font-weight:400;opacity:.7;font-size:12px}#pjList button.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}#bCams button{font-size:13px}
@@ -2361,6 +2364,7 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
   <div id="sunLbl"></div></div>
 <div class="hint" style="top:calc(116px + env(safe-area-inset-top))">Soleil</div><div class="hint" style="top:calc(54px + env(safe-area-inset-top))" id="hintN">Nord</div>
 <div id="clientTag">Présentation</div>
+<button id="homeBtn" aria-label="Accueil de l'Atelier" hidden><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg><span>Accueil</span></button>
 <div id="intro" hidden><div class="card"><div class="dots" id="inDots"></div><b id="inT"></b><p id="inP"></p><div class="row"><button id="inSkip">Passer</button><button id="inNext" class="pri">Suivant</button></div></div></div>
 <button id="compass" aria-label="Boussole : orientation du projet"><svg viewBox="-22 -22 44 44"><g id="needle"><path class="n" d="M0-17l5 15H-5z"/><path d="M0 17l5-15H-5z" fill="currentColor" opacity=".35"/><text y="-6" text-anchor="middle" font-size="7" font-weight="700" fill="#fff" font-family="system-ui">N</text></g></svg></button>
 <div id="title">__TITLE__</div>
@@ -3131,7 +3135,7 @@ function micToggle(ta){ if (!DICT) return;
 function micStop(){ if (DICT && DICT.active()) DICT.stop().catch(() => {}); }
 
 // ---------- Atelier 3D : changer de projet
-if (PJ && window.PROJETS) { document.body.classList.add("atelier");
+if (PJ && window.PROJETS) { document.body.classList.add("atelier"); if (!CLIENT) { $("homeBtn").hidden = false; $("homeBtn").onclick = () => { location.hash = "accueil"; location.reload(); }; }
   $("title").addEventListener("click", () => { const L = $("pjList"); L.innerHTML = "";
     window.PROJETS.forEach(p => { const b = document.createElement("button"), t = document.createElement("b"), sm = document.createElement("small");
       t.textContent = p.nom || p.id; sm.textContent = [p.phase ? "phase " + p.phase : null, p.date ? "mis à jour le " + new Date(p.date).toLocaleDateString("fr-BE") : null].filter(Boolean).join(" · ");
@@ -3501,7 +3505,7 @@ ATELIER_BOOT = """<style>
     window.PROJET = {id: pj.id, nom: pj.nom || pj.id};
     document.title = (pj.titre || pj.nom || "Projet") + " — Atelier 3D"; document.getElementById("title").textContent = pj.titre || pj.nom || "Projet";
     try { for (const [i, a] of pj.scripts.entries()) { msg("Ouverture de « " + (pj.nom || pj.id) + " »… " + (i + 1) + "/" + pj.scripts.length);
-        const r = await fetch("/_blob/" + a); if (!r.ok) throw new Error(a); runJS(await r.text()); } }
+        const r = await fetch(/[\\/.]/.test(a) ? a : "/_blob/" + a); if (!r.ok) throw new Error(a); runJS(await r.text()); } }
     catch (e) { msg("Un fichier du projet manque (" + e.message + "). Dites-le-moi dans la conversation."); return false; }
     if (!window.MODEL_B64) { msg("La maquette de ce projet n'est pas encore là."); return false; }
     runJS(document.getElementById("app").textContent); document.getElementById("home").remove(); return true; }
