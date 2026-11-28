@@ -2256,6 +2256,7 @@ body.split #stage{bottom:calc(50% + var(--tb) / 2 + env(safe-area-inset-bottom) 
 #compass{position:fixed;z-index:5;top:calc(8px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border-radius:50%;background:var(--bar);border:1px solid var(--line);padding:0;cursor:pointer;color:var(--ink)}
 #compass svg{width:100%;height:100%;display:block}#compass .n{fill:var(--acc)}
 [hidden]{display:none!important}
+body.pan #toast{top:calc(110px + env(safe-area-inset-top));bottom:auto}
 .sheet button.on,#camBar .row button.on,#sunBar button.on,#gal header button.on,#galSub button.on,#plans .bar button.on{background:light-dark(#fbebe5,#3a2620)!important;border-color:var(--acc)!important;color:var(--ink)!important;box-shadow:inset 0 0 0 1px var(--acc)}
 #fabSend{position:fixed;z-index:9;right:12px;bottom:calc(var(--tb) + 12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;min-height:50px;padding:0 16px 0 14px;border:0;border-radius:25px;background:var(--note);color:#fff;font:700 14px system-ui;box-shadow:0 6px 18px rgba(0,0,0,.28);cursor:pointer}
 #fabSend svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2}#fabSend b{background:#fff;color:var(--note);border-radius:11px;min-width:22px;height:22px;line-height:22px;font-size:12px;text-align:center;padding:0 5px}
@@ -2267,6 +2268,8 @@ body.pan #fabSend,body.camon #fabSend{display:none}
 .lst .it img{width:64px;height:40px;object-fit:cover;border-radius:6px;flex:none}.st{font:700 11px system-ui;padding:3px 8px;border-radius:9px;white-space:nowrap}
 .st.envoyee{background:#e8eef8;color:#2a4f8f}.st.en_cours{background:#fdf0d5;color:#8a5a00}.st.faite{background:#e3f1df;color:#2f6b27}.st.probleme{background:#f9e1dc;color:#9b2c1c}
 #ntList .it{cursor:pointer}.hint{position:fixed;z-index:4;font:600 10.5px system-ui;color:var(--ink);opacity:.75;right:10px;width:44px;text-align:center;pointer-events:none}
+.sw{display:flex;flex-wrap:wrap;gap:6px}.sw button{width:auto!important;min-height:38px!important;padding:0 10px 0 6px!important;display:flex;align-items:center;gap:6px;font-size:12.5px!important;border-radius:19px!important}
+.sw i{width:24px;height:24px;border-radius:50%;border:1px solid rgba(0,0,0,.2);flex:none}#mMat{max-height:50vh}
 #intro{position:fixed;inset:0;z-index:45;background:rgba(10,14,18,.55);display:flex;align-items:flex-end;justify-content:center;padding:16px 12px calc(var(--tb) + 16px)}
 #intro .card{max-width:420px;width:100%;background:var(--bar);color:var(--ink);border-radius:16px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
 #intro .card b{display:block;font-size:16px;margin-bottom:6px}#intro .card p{margin:0 0 12px;font-size:14.5px;line-height:1.45}
@@ -2340,6 +2343,7 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
   <div id="verBox" hidden><h2 style="margin-top:12px">Versions du projet</h2><div class="grid" id="verGrid"></div></div>
   <h2 style="margin-top:10px">Outils</h2><div class="grid">
   <button id="tCutH">Coupe horizontale</button><button id="tCutV">Coupe verticale</button><button id="tMeas">Mesurer</button></div>
+  <div class="row" style="margin-top:6px"><button id="tMat">🎨 Essayer des matériaux</button></div>
   <div class="row" style="margin-top:6px"><button id="tBatch">🎬 Rendus en lot (plusieurs caméras et versions)</button></div>
 
   <input type="range" id="cutR" min="0" max="1000" value="300" hidden style="width:100%;margin-top:10px" aria-label="Position de la coupe"></div>
@@ -2376,6 +2380,15 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
   <div class="grid2"><button id="ntAdd" class="pri">📍 Commenter un endroit</button><button id="ntQ">❓ Ses questions <span id="ntQn"></span></button></div>
   <h2 style="margin-top:10px" id="ntH">Vos notes pas encore envoyées</h2><div id="ntList"></div>
   <div class="row"><button id="ntSend" class="pri">Envoyer à Claude</button></div></div>
+
+<div class="sheet" id="mMat" role="dialog"><h2 style="font-size:14px;opacity:1" id="mtT">Essai de matériaux</h2>
+  <div class="small" id="mtHelp">Touchez un mur, un châssis, le toit… sur la maquette pour changer sa teinte.</div>
+  <div id="mtPick" hidden><div class="small" id="mtCur"></div><h2 style="margin-top:6px" id="mtPalH">Palette du projet</h2><div class="sw" id="mtPal"></div>
+    <h2 style="margin-top:8px" id="mtStdH">Teintes courantes</h2><div class="sw" id="mtStd"></div>
+    <div class="row" style="margin-top:6px"><label style="flex:1;font-size:13px">Autre teinte <input type="color" id="mtColor" style="vertical-align:middle;width:46px;height:34px;border:0;background:none"></label><button id="mtReset1">↺ Cet élément</button></div></div>
+  <h2 style="margin-top:10px">Essai en cours</h2><div id="mtList" class="small">Rien de changé pour l'instant.</div>
+  <div class="row"><button id="mtCmp">👁 Original</button><button id="mtAll">↺ Tout annuler</button></div>
+  <div class="row" style="position:sticky;bottom:-10px;background:var(--bar);padding:6px 0 2px"><button id="mtSave" class="pri">Créer une version avec cet essai</button><button id="mtClose">Fermer</button></div></div>
 
 <div class="sheet" id="mProj" role="dialog"><h2 style="font-size:14px;opacity:1">Projets de l'Atelier</h2><div id="pjList"></div>
   <div class="small">Un nouveau projet ? Envoie-moi ses plans dans une conversation : je l'ajoute ici.</div></div>
@@ -2469,7 +2482,7 @@ function toDoc(v){ const p = v.clone().project(cam); if (p.z > 1 || Math.abs(p.x
   const r = renderer.domElement.getBoundingClientRect(); return {x: r.left + (p.x + 1) / 2 * r.width + scrollX, y: r.top + (1 - p.y) / 2 * r.height + scrollY}; }
 
 // ---------- feuilles (menus) : une seule ouverte à la fois
-const sheets = ["mViews", "mQ", "mNote", "mSend", "mKrea", "mBatch", "mProj", "mNotes"].map($);
+const sheets = ["mViews", "mQ", "mNote", "mSend", "mKrea", "mBatch", "mProj", "mNotes", "mMat"].map($);
 function openSheet(el){ sheets.forEach(s => s.classList.toggle("open", s === el && !el.classList.contains("open"))); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
 function closeSheets(){ if (typeof micStop === "function") micStop(); sheets.forEach(s => s.classList.remove("open")); document.body.classList.remove("krea"); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
 function syncTb(){ $("bViews").classList.toggle("on", $("mViews").classList.contains("open")); $("bQ").classList.toggle("on", $("mQ").classList.contains("open"));
@@ -2528,7 +2541,7 @@ function describe(hit){ const p = hit.point, m = hit.object.userData, X = p.x, Y
   return {X, Y, Z, part, obj: m.grp + "_" + m.mat, text: part + " · h " + Z.toFixed(2).replace(".", ",") + " m"}; }
 let downC = null;
 renderer.domElement.addEventListener("pointerdown", e => { downC = {x: e.clientX, y: e.clientY, t: performance.now()}; });
-renderer.domElement.addEventListener("pointerup", e => { if (ptMode) { downC = null; return; } if (!downC || Math.hypot(e.clientX - downC.x, e.clientY - downC.y) > 6) return; const h = pick(e); downC = null; if (!h) return;
+renderer.domElement.addEventListener("pointerup", e => { if (ptMode || (typeof MAT !== "undefined" && MAT.on && $("mMat").classList.contains("open"))) { downC = null; return; } if (!downC || Math.hypot(e.clientX - downC.x, e.clientY - downC.y) > 6) return; const h = pick(e); downC = null; if (!h) return;
   const d = describe(h);
   if (noteMode) { newNote({at: [d.X, d.Y, d.Z], obj: d.obj, where: d.part + ", h " + d.Z.toFixed(2) + " m"}); return; }
   toast(d.text); });
@@ -3087,6 +3100,57 @@ $("ntSend").onclick = () => { closeSheets(); $("bSend").click(); };
 $("fabSend").onclick = () => $("bSend").click();
 badge();
 
+// ---------- essai de matériaux en direct
+var MAT = {on: false, sel: null, ch: {}, orig: new Map(), cmp: false};
+const RALJS = [["9016", "blanc", "#f1f0ea"], ["9010", "blanc pur", "#f4f1e1"], ["1015", "ivoire clair", "#e6d690"], ["7035", "gris clair", "#d7d7d7"], ["7039", "gris quartz", "#6c6960"],
+  ["7030", "gris pierre", "#8b8c7a"], ["7012", "gris basalte", "#4e5754"], ["7016", "gris anthracite", "#293133"], ["7021", "gris noir", "#23282b"], ["9005", "noir", "#0a0a0a"],
+  ["8017", "brun chocolat", "#45322e"], ["8003", "brun argile", "#804026"], ["3009", "rouge oxyde", "#642424"], ["6009", "vert sapin", "#31372b"], ["5011", "bleu acier", "#232833"]];
+const BRICKS = [["rouge", "#8e402e"], ["rouge-brun nuancé", "#7a4031"], ["brun foncé", "#4f3328"], ["orangé", "#b0603c"], ["crème", "#d8c7a3"], ["gris clair", "#b7b4ad"], ["gris foncé", "#5d5b58"], ["blanc peint", "#e9e6df"], ["noir", "#2a2826"]];
+const isBrick = n => /Brique|Murs|Crepi|Pierre|Bardage/.test(n), matName = n => (PARTS[n] || PARTS[n.replace(/_var\d+$/, "")] || n.replace(/_var\d+$/, "").replace(/_/g, " "));
+function matsOf(name){ const out = []; meshes.forEach(m => { [].concat(m.material).forEach(mt => { if (mt && mt.name && (mt.name === name || mt.name.replace(/_var\d+$/, "") === name)) out.push(mt); }); }); return out; }
+function grayMap(tex){ const img = tex && tex.image; if (!img || !img.width) return null;
+  const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height; const g = cv.getContext("2d"); g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, cv.width, cv.height), a = d.data; let sum = 0; for (let i = 0; i < a.length; i += 4) sum += 0.3 * a[i] + 0.59 * a[i + 1] + 0.11 * a[i + 2]; const mean = sum / (a.length / 4) || 128;
+  for (let i = 0; i < a.length; i += 4) { const l = Math.min(255, (0.3 * a[i] + 0.59 * a[i + 1] + 0.11 * a[i + 2]) * 200 / mean); a[i] = a[i + 1] = a[i + 2] = l; }   // gris moyen ~200 : la teinte choisie reste fidèle
+  g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(cv); t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; t.repeat.copy(tex.repeat); t.offset.copy(tex.offset); t.encoding = tex.encoding; t.flipY = tex.flipY; return t; }
+function matApply(name, hex){ matsOf(name).forEach(mt => { if (!MAT.orig.has(mt)) MAT.orig.set(mt, {color: mt.color.clone(), map: mt.map});
+    if (hex == null) { const o = MAT.orig.get(mt); mt.color.copy(o.color); mt.map = o.map; }
+    else { if (MAT.orig.get(mt).map && !mt.userData.gray) mt.userData.gray = grayMap(MAT.orig.get(mt).map); if (mt.userData.gray) mt.map = mt.userData.gray; mt.color.set(hex); if (renderer.outputEncoding === THREE.sRGBEncoding && mt.color.convertSRGBToLinear) mt.color.convertSRGBToLinear(); if (mt.map) mt.color.multiplyScalar(Math.pow(255 / 200, 2.2)); }
+    mt.needsUpdate = true; });
+  dirty = true; }
+function matSet(name, hex, label){ if (hex == null) delete MAT.ch[name]; else MAT.ch[name] = {hex, label}; if (!MAT.cmp) matApply(name, hex); matList(); }
+function matList(){ const k = Object.keys(MAT.ch), L = $("mtList"); $("mtSave").disabled = !k.length; $("mtAll").disabled = !k.length; $("mtCmp").disabled = !k.length;
+  if (!k.length) { L.textContent = "Rien de changé pour l'instant."; return; } L.innerHTML = "";
+  k.forEach(n => { const d = document.createElement("div"); d.style.cssText = "display:flex;align-items:center;gap:8px;margin:3px 0"; const i = document.createElement("i");
+    i.style.cssText = "width:16px;height:16px;border-radius:50%;border:1px solid rgba(0,0,0,.2);background:" + MAT.ch[n].hex; const t = document.createElement("span"); t.textContent = matName(n) + " → " + MAT.ch[n].label; d.append(i, t); L.appendChild(d); }); }
+function swatch(box, hex, label, name){ const b = document.createElement("button"), i = document.createElement("i"), t = document.createElement("span"); i.style.background = hex; t.textContent = label; b.append(i, t);
+  b.onclick = () => matSet(name, hex, label); box.appendChild(b); }
+function matSelect(name){ MAT.sel = name; $("mtPick").hidden = false; $("mtHelp").hidden = true; $("mtCur").textContent = "Élément : " + matName(name);
+  const pal = (window.PALETTE || []).filter(p => !p.pour || [].concat(p.pour).some(x => name.startsWith(x)));
+  $("mtPal").innerHTML = ""; $("mtPalH").hidden = !pal.length; pal.forEach(p => swatch($("mtPal"), p.hex || ("#" + (p.color || [128, 128, 128]).map(v => (+v).toString(16).padStart(2, "0")).join("")), p.nom + (p.ral ? " (RAL " + p.ral + ")" : ""), name));
+  $("mtStd").innerHTML = ""; $("mtStdH").textContent = isBrick(name) ? "Teintes de brique" : "Teintes RAL courantes";
+  (isBrick(name) ? BRICKS.map(b => [b[1], b[0]]) : RALJS.map(r => [r[2], "RAL " + r[0] + " " + r[1]])).forEach(([h, l]) => swatch($("mtStd"), h, l, name));
+  $("mtColor").value = (MAT.ch[name] && MAT.ch[name].hex) || "#808080"; }
+$("mtColor").oninput = () => { if (MAT.sel) matSet(MAT.sel, $("mtColor").value, $("mtColor").value); };
+$("mtReset1").onclick = () => { if (MAT.sel) matSet(MAT.sel, null); };
+$("mtAll").onclick = () => { Object.keys(MAT.ch).forEach(n => matSet(n, null)); };
+$("mtCmp").onpointerdown = () => { MAT.cmp = true; Object.keys(MAT.ch).forEach(n => matApply(n, null)); };
+const mtBack = () => { if (!MAT.cmp) return; MAT.cmp = false; Object.keys(MAT.ch).forEach(n => matApply(n, MAT.ch[n].hex)); };
+$("mtCmp").onpointerup = mtBack; $("mtCmp").onpointerleave = mtBack; $("mtCmp").onclick = e => e.preventDefault();
+function matOpen(){ MAT.on = true; closeSheets(); matList(); openSheet($("mMat")); toast("Touchez l'élément à changer sur la maquette."); }
+$("tMat").onclick = matOpen; $("mtClose").onclick = () => { MAT.on = false; closeSheets(); if (Object.keys(MAT.ch).length) toast("L'essai reste affiché. Vues → Essayer des matériaux pour y revenir."); };
+renderer.domElement.addEventListener("pointerup", e => { if (!MAT.on || ptMode || !$("mMat").classList.contains("open")) return; if (!downC0 || Math.hypot(e.clientX - downC0.x, e.clientY - downC0.y) > 8) return;
+  const h = pick(e); if (!h || !h.object.userData.mat) return; e.stopImmediatePropagation(); matSelect(h.object.userData.mat.replace(/_var\d+$/, "")); }, true);
+var downC0 = null; renderer.domElement.addEventListener("pointerdown", e => { downC0 = {x: e.clientX, y: e.clientY}; }, true);
+$("mtSave").onclick = async () => { const k = Object.keys(MAT.ch); if (!k.length) return;
+  if (!CM || !CM.sendToClaude) { toast("L'envoi n'est pas disponible ici : ouvrez la page sur claude.ai."); return; }
+  const vs = (window.VERSIONS || []).map(v => v.name), next = String.fromCharCode(Math.max(65, ...vs.map(v => v.charCodeAt(0))) + 1);
+  const txt = "Nouvelle version " + next + " depuis l'essai de matériaux" + (curVersion ? " (base : version " + curVersion + ")" : "") + " :\n" +
+    k.map(n => "M. " + n + " = " + MAT.ch[n].hex + " (" + MAT.ch[n].label + ")").join("\n");
+  try { const anchor = await CM.anchorFor($("title")); await CM.sendToClaude({anchor, text: ctxT(txt)}); demAdd({resume: "Version " + next + " · " + k.length + " matériau(x) changé(s)", type: "version", cams: []});
+    toast("Demande envoyée : je crée la version " + next + " et vous la retrouverez dans Vues → Versions."); closeSheets(); MAT.on = false; }
+  catch (e) { toast(e && e.code === "consent_required" ? "Autorisez la page à commenter, puis réessayez." : "L'envoi a échoué (" + (e && e.code || "erreur") + ")."); } };
+
 // ---------- formats d'image des caméras
 var FMT = [["16:10", 1.6], ["16:9", 16 / 9], ["4:3", 4 / 3], ["A4 portrait", 1 / Math.SQRT2], ["A4 paysage", Math.SQRT2], ["Carré", 1]];
 (function(){ const row = $("fmtRow"); FMT.forEach(([t, v]) => { const b = document.createElement("button"); b.textContent = t; b.dataset.ar = v;
@@ -3354,6 +3418,11 @@ def cmd_viewer(a):
     if getattr(a, "config", None) and os.path.exists(a.config):
         g_ = json.load(open(a.config)).get("geo")
         if g_: ex["GEO"] = {k: g_[k] for k in ("lat", "lng", "nord_plan", "tz") if k in g_}
+        pal = json.load(open(a.config)).get("palette")   # liste du client : [{"nom", "ral" ou "color" [r,g,b] ou "hex", "pour": "Brique" | ["Menuiseries"]}]
+        if pal:
+            for p_ in pal:
+                if p_.get("ral") and not p_.get("hex") and str(p_["ral"]) in RAL: p_["hex"] = "#%02x%02x%02x" % RAL[str(p_["ral"])]
+            ex["PALETTE"] = pal
     if getattr(a, "cameras", None) and os.path.exists(a.cameras):
         cs = json.load(open(a.cameras)); cs = cs.get("cameras", cs) if isinstance(cs, dict) else cs
         ex["CAMERAS"] = [{"id": c.get("id") or "s" + str(i + 1), "name": c.get("note") or c.get("name") or f"Vue {i + 1}", "pos": c["pos"], "target": c["target"],
