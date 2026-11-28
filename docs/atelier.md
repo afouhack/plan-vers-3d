@@ -27,3 +27,23 @@ Chaque message envoyé depuis l'Atelier commence par `[projet:<id> — <nom>]` :
 ## Mettre à jour l'appli elle-même
 
 Quand le script change la visionneuse : `python3 plan3d.py viewer --glb <n'importe quel glb> --title Atelier --atelier --out at_page`, puis republie seulement `index.html` sur l'Atelier (publish_files avec slug et base_version). Capacités déclarées : `{"comments": {"customAnchors": true}, "db": {"rules": [{"path": "projets", "read": "view", "write": "admin"}]}, "user": {}, "assets": {}, "dictation": {}}`.
+
+## Ce que l'appli permet, et ce que tu fais quand une demande arrive
+
+Barre du bas : **Vues** (vues, calques, versions, cotes, vue orthographique, outils), **Plans**, **Rendus** (images, caméras, demandes suivies), **Notes** (commenter un endroit, tes questions, envoi). Le bouton bleu flottant « Envoyer » apparaît dès qu'une note attend.
+
+**Suivi des demandes** : chaque demande envoyée depuis l'appli (rendu Krea, lot, version de matériaux, planche, annotation) crée un document dans `projets/<id>/demandes` avec `statut: "envoyee"`. Quand tu commences, passe-le à `"en_cours"` ; quand c'est livré, `"faite"` (ou `"probleme"` avec une `note`). `db_list projets/<id>/demandes` pour les retrouver ; `db_write` update avec `ifVersion`. L'onglet Rendus → Demandes et la pastille ⏳ suivent tout seuls.
+
+Messages que tu peux recevoir (toujours précédés de `[projet:<id> — <nom>]`) :
+- `K. [krea:cam:…] …; scene=arbre:x,y|voiture:x,y,rot|…` : rendu (voir `docs/rendus.md` §8). `scene` = repères de **mise en scène** posés dans la 3D (coordonnées maquette) : `plan3d.py krea` les ajoute en volumes simples au rendu Blender et le prompt demande à Krea de les remplacer par de vrais arbres, voitures, personnes. Les repères sont aussi dans `projets/<id>/scene/props`.
+- `Nouvelle version X depuis l'essai de matériaux` + lignes `M. <Materiau> = #rrggbb (libellé)` : il a essayé des teintes en direct. Crée la version X dans `config.json` → `variants.X.materials.<Materiau>.color` = la couleur en [r, g, b] (ou `ral` si le libellé en donne un), base = la version indiquée ; construis, ajoute-la au projet de l'Atelier (`model_X.js` + `variants.js` + fiche) et réponds.
+- `Planche PDF (A3|A4|A4P)` + lignes `P1. galerie=<id>; asset=<id>; …` : récupère chaque image (`read_asset` sur l'Atelier, ou tes fichiers locaux), puis `plan3d.py planche --images … --legendes … --titre "<projet>" --sous-titre "…" --format A3 --config config.json --out planche.pdf`. Téléverse le PDF et sa vignette (`*_vignette.jpg`), et ajoute à la galerie : `{"kind": "pdf", "asset": "<pdf>", "thumb": "<vignette>", "title": "Planche A3", "date": …}` (sans `cam`). Le cartouche lit `config.json` → `"cartouche": {"client", "auteur", "logo"}`.
+- `Annotation d'un rendu (galerie=<id>; image=<asset>)` + `Image annotée : asset=<id>` + `Remarque : …` : il a dessiné sur un rendu. Regarde l'image annotée (`read_asset`), puis refais le rendu (Krea le plus souvent, en reprenant l'image d'origine et en traduisant ses traits et sa remarque dans le prompt), et ajoute le résultat à la galerie.
+
+**Matériaux du client** : `config.json` → `"palette": [{"nom": "Brique Vandersanden Corbulo", "hex": "#9a6a52", "pour": "Brique"}, {"nom": "Châssis", "ral": "7016", "pour": ["Menuiseries", "Chassis"]}]` : ces teintes apparaissent en premier dans l'essai de matériaux.
+
+**Mode présentation (client)** : Vues → Outils → « Lien de présentation » copie l'adresse de l'Atelier suivie de `#client-<id>` : une vue épurée (vues, versions, caméras, galerie et comparaison A/B, téléchargement), sans outils ni notes. Le client doit avoir accès à l'Atelier : l'utilisateur le partage depuis le menu Partager de claude.ai (le client lit les données une fois connecté à un compte Claude). Les règles de la base l'empêchent de rien modifier.
+
+**Formats** : cadres 16:10, 16:9, 4:3, A4 portrait, A4 paysage, carré (champ `ar` des caméras ; `plan3d.py krea` rend à ce rapport). **Téléchargement** des images depuis la galerie et **image de la vue** (Vues → Outils) : capacité `downloads`.
+
+Capacités de l'Atelier : `{"comments": {"customAnchors": true}, "db": {"rules": [{"path": "projets", "read": "view", "write": "admin"}]}, "user": {}, "assets": {}, "dictation": {}, "downloads": true}`.
