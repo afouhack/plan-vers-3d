@@ -2204,7 +2204,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 #camBar input[type=range],#sunBar input[type=range]{flex:1;min-height:36px}
 body.camon #layer{display:none}body.camon #toast{top:calc(104px + env(safe-area-inset-top));bottom:auto}
 #frameG{position:fixed;left:50%;transform:translate(-50%,-50%);pointer-events:none;border:2px dashed #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.35);z-index:3}
-#frameG span{position:absolute;left:6px;top:4px;font:600 12px system-ui;color:#fff;text-shadow:0 1px 2px #000}
+#frameG span{position:absolute;left:6px;top:6px;max-width:calc(100% - 12px);font:600 12.5px system-ui;color:#fff;background:rgba(0,0,0,.55);padding:3px 8px;border-radius:7px;z-index:2}
 #stage{position:fixed;left:0;right:0;top:0;bottom:calc(var(--tb) + env(safe-area-inset-bottom));touch-action:none}
 body.pan #stage{bottom:var(--pb)}body.camon #stage{top:calc(100px + env(safe-area-inset-top))}
 .sheet .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.sheet .chips button{flex:none;border-radius:20px}
@@ -2742,10 +2742,16 @@ $("compass").onclick = () => { const f = (n, a) => n + " : " + DIR_(a); toast(GE
 
 // ---------- calage automatique sur une photo : paires de points maquette ↔ photo → position, angle et focale
 var calPts = [], ptMode = 0;   // ptMode 1 : on attend le point sur la maquette ; 2 : le même point sur la photo
+let calMsgT = 0;
+function calMsg(m){ $("calInfo").dataset.keep = "1"; $("calInfo").innerHTML = "<b>" + m + "</b>"; clearTimeout(calMsgT); calMsgT = setTimeout(() => { delete $("calInfo").dataset.keep; calUI(); }, 3500); }
 function calUI(){ const on = calibK != null; $("calRow").hidden = !on; $("calInfo").hidden = !on; if (on) $("rRow").hidden = true; if (!on) { $("calMk").innerHTML = ""; return; }
   const n = calPts.filter(q => q.p).length; $("pFit").disabled = n < 4; $("pUndo").disabled = !calPts.length; $("pClr").disabled = !calPts.length;
-  $("pAdd").classList.toggle("on", ptMode > 0); $("pAdd").textContent = ptMode === 1 ? "📍 Sur la maquette…" : ptMode === 2 ? "📍 Sur la photo…" : "📍 Point " + (n + 1);
-  if (!$("calInfo").dataset.keep) $("calInfo").textContent = n < 4 ? "Points : " + n + "/4 minimum (6 c'est mieux). Prenez des angles de murs, bas de porte, égout, faîte, coins de trottoir ou de voisins, bien répartis."
+  $("pAdd").classList.toggle("on", ptMode > 0); $("pAdd").textContent = ptMode ? "✋ Fini" : (n ? "📍 Ajouter des points" : "📍 Poser des points");
+  $("frameT").textContent = ptMode === 1 ? "Point " + (n + 1) + " · touchez un angle sur la MAQUETTE" : ptMode === 2 ? "Point " + (n + 1) + " · même endroit sur la PHOTO (glissez, relâchez)" : "Cadre de la photo";
+  if ($("calInfo").dataset.keep) return;
+  $("calInfo").innerHTML = ptMode === 1 ? "<b>Point " + (n + 1) + " – 1/2 :</b> touchez un angle bien visible sur la maquette (vous pouvez tourner la vue entre deux points)."
+    : ptMode === 2 ? "<b>Point " + (n + 1) + " – 2/2 :</b> posez le doigt sur la photo, glissez avec la loupe jusqu'au même endroit, relâchez."
+    : n < 4 ? "Points : " + n + "/4 minimum (6 c'est mieux), sur plusieurs façades, le faîte, le sol ou les voisins. Touchez « 📍 Poser des points »."
     : n + " points. « 🎯 Ajuster » calcule la caméra ; vous pouvez encore retoucher à la main."; }
 function frameUV(ev){ const r = $("frameG").getBoundingClientRect(); return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height]; }
 function sceneUV(v){ const p = v.clone().project(cam), rs = renderer.domElement.getBoundingClientRect(), rf = $("frameG").getBoundingClientRect();
@@ -2765,23 +2771,22 @@ function loupe(ev){ const L = $("loupe"), uv = frameUV(ev), rf = $("frameG").get
 renderer.domElement.addEventListener("pointerdown", e => { calDown = ptMode ? {x: e.clientX, y: e.clientY} : null; if (ptMode === 2) { e.stopImmediatePropagation(); loupe(e); } }, true);
 renderer.domElement.addEventListener("pointermove", e => { if (ptMode === 2 && calDown) { e.stopImmediatePropagation(); loupe(e); } }, true);
 renderer.domElement.addEventListener("pointerup", e => { if (!ptMode || !calDown) return; e.stopImmediatePropagation(); $("loupe").hidden = true;
-  if (ptMode === 1 && Math.hypot(e.clientX - calDown.x, e.clientY - calDown.y) > 6) { calDown = null; return; } calDown = null;
-  if (ptMode === 1) { const h = pick(e); if (!h) { toast("Touchez la maquette elle-même."); return; }
+  if (ptMode === 1 && Math.hypot(e.clientX - calDown.x, e.clientY - calDown.y) > 16) { calDown = null; calMsg("Vue tournée. Pour poser le point, touchez la maquette sans glisser."); return; } calDown = null;
+  if (ptMode === 1) { const h = pick(e); if (!h) { calMsg("Ce toucher n'a pas atteint la maquette : touchez un mur, une baie ou le toit."); return; }
     let pt = h.point.clone();
     if (h.face) { const g = h.object.geometry.attributes.position; let best = null, bd = 0.35;   // accroche au sommet le plus proche (angle de mur, coin de baie)
       for (const k of [h.face.a, h.face.b, h.face.c]) { const v = new THREE.Vector3().fromBufferAttribute(g, k).applyMatrix4(h.object.matrixWorld), d = v.distanceTo(h.point); if (d < bd) { bd = d; best = v; } }
       if (best) pt = best; }
-    calPts.push({m: [pt.x, pt.y, pt.z], p: null}); ptMode = 2; controls.enabled = false; $("ovR").value = 100; $("ovR").oninput();
-    toast("Sur la photo : posez le doigt, glissez avec la loupe jusqu'au même endroit, relâchez."); }
-  else { const uv = frameUV(e); if (uv[0] < 0 || uv[0] > 1 || uv[1] < 0 || uv[1] > 1) { toast("Touchez à l'intérieur du cadre de la photo."); return; }
-    calPts[calPts.length - 1].p = uv; ptMode = 0; controls.enabled = true; $("ovR").value = 50; $("ovR").oninput();
-    const n = calPts.filter(q => q.p).length; toast(n < 4 ? "Point " + n + " enregistré. Encore " + (4 - n) + " au moins." : "Point " + n + " enregistré."); if (n >= 4) fitCam(true); }
+    calPts.push({m: [pt.x, pt.y, pt.z], p: null}); ptMode = 2; controls.enabled = false; $("ovR").value = 100; $("ovR").oninput(); }
+  else { const uv = frameUV(e); if (uv[0] < 0 || uv[0] > 1 || uv[1] < 0 || uv[1] > 1) { calMsg("Relâchez à l'intérieur du cadre de la photo."); return; }
+    calPts[calPts.length - 1].p = uv; controls.enabled = true; const n = calPts.filter(q => q.p).length;
+    ptMode = 1; $("ovR").value = 20; $("ovR").oninput(); if (n >= 4) fitCam(true); }
   calUI(); }, true);
 $("pAdd").onclick = () => { if (ptMode) { if (ptMode === 2) calPts.pop(); ptMode = 0; controls.enabled = true; $("ovR").value = 50; $("ovR").oninput(); calUI(); return; }
-  ptMode = 1; $("ovR").value = 20; $("ovR").oninput(); toast("Touchez un angle bien visible sur la maquette."); calUI(); };
+  ptMode = 1; $("ovR").value = 20; $("ovR").oninput(); calUI(); };
 $("pUndo").onclick = () => { calPts.pop(); ptMode = 0; controls.enabled = true; calUI(); };
 $("pClr").onclick = () => { calPts = []; ptMode = 0; controls.enabled = true; calUI(); };
-$("pFit").onclick = () => fitCam(false);
+$("pFit").onclick = () => { if (ptMode === 2) calPts.pop(); ptMode = 0; controls.enabled = true; $("ovR").value = 50; $("ovR").oninput(); calUI(); fitCam(false); };
 // caméra sans roulis (comme la visionneuse et Blender) : position, cap, inclinaison, focale ; moindres carrés (Levenberg-Marquardt), plusieurs départs
 var LP = {lens: 28, w: 0.004};
 function camAxes(yaw, pit){ const f = new THREE.Vector3(Math.sin(yaw) * Math.cos(pit), Math.sin(pit), -Math.cos(yaw) * Math.cos(pit));
@@ -2825,7 +2830,8 @@ function fitCam(quiet){ const P = calPts.filter(q => q.p); if (P.length < 4) { t
   anim = null; cam.position.copy(pos); controls.target.copy(pos.clone().add(f.multiplyScalar(Math.max(3, pos.distanceTo(cen))))); useLens(Math.round(lens)); $("cLv").textContent = Math.round(lens);
   controls.update(); dirty = true;
   const msg = "Caméra ajustée : focale " + Math.round(lens) + " mm, hauteur " + (py - g).toFixed(2).replace(".", ",") + " m, écart moyen " + Math.round(rms) + " px" + (rms > 12 ? " : un point est sans doute mal placé, vérifiez les paires." : ".") + (flat ? (ex ? " Points sur un même plan : focale tirée de la photo (" + Math.round(ex) + " mm)." : " Tous les points sont sur un même plan : ajoutez-en sur une autre façade, le faîte ou le sol pour fixer la focale.") : "");
-  $("calInfo").dataset.keep = "1"; $("calInfo").textContent = msg + " Validez si la maquette colle à la photo."; setTimeout(() => { delete $("calInfo").dataset.keep; }, 8000);
+  if (quiet && ptMode) { toast(msg); return; }
+  $("calInfo").dataset.keep = "1"; $("calInfo").textContent = msg + " Validez si la maquette colle à la photo."; clearTimeout(calMsgT); calMsgT = setTimeout(() => { delete $("calInfo").dataset.keep; calUI(); }, 8000);
   toast(msg); }
 
 // ---------- mise en page : la 3D reste visible au-dessus du panneau ouvert (téléphone surtout)
