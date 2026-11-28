@@ -2279,6 +2279,7 @@ body.pan #fabSend,body.camon #fabSend{display:none}
 #ntList .it{cursor:pointer}.hint{position:fixed;z-index:4;font:600 10.5px system-ui;color:var(--ink);opacity:.75;right:10px;width:44px;text-align:center;pointer-events:none}
 .sw{display:flex;flex-wrap:wrap;gap:6px}.sw button{width:auto!important;min-height:38px!important;padding:0 10px 0 6px!important;display:flex;align-items:center;gap:6px;font-size:12.5px!important;border-radius:19px!important}
 .sw i{width:24px;height:24px;border-radius:50%;border:1px solid rgba(0,0,0,.2);flex:none}#mMat{max-height:50vh}
+.dimL{position:fixed;z-index:4;transform:translate(-50%,-50%);font:700 12px system-ui;color:#1b2127;background:rgba(255,255,255,.92);border:1px solid #c94a2e;border-radius:6px;padding:1px 6px;pointer-events:none;white-space:nowrap}
 #intro{position:fixed;inset:0;z-index:45;background:rgba(10,14,18,.55);display:flex;align-items:flex-end;justify-content:center;padding:16px 12px calc(var(--tb) + 16px)}
 #intro .card{max-width:420px;width:100%;background:var(--bar);color:var(--ink);border-radius:16px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
 #intro .card b{display:block;font-size:16px;margin-bottom:6px}#intro .card p{margin:0 0 12px;font-size:14.5px;line-height:1.45}
@@ -2352,6 +2353,7 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
   <button data-v="gauche">Gauche</button><button data-v="droite">Droite</button><button data-v="dessus">Dessus</button></div>
   <h2 style="margin-top:10px">Afficher</h2><div class="grid">
   <button id="tRoof" class="on">Toiture</button><button id="tSite" class="on">Abords</button><button id="tGlass" class="on">Vitrages</button></div>
+  <div class="grid2" style="margin-top:6px"><button id="tDims">📏 Cotes</button><button id="tOrtho">📐 Vue orthographique</button></div>
   <div id="saveBox" style="margin-top:12px;display:none;gap:8px;flex-wrap:wrap"></div>
   <div id="verBox" hidden><h2 style="margin-top:12px">Versions du projet</h2><div class="grid" id="verGrid"></div></div>
   <div class="tools"><h2 style="margin-top:10px">Outils</h2><div class="grid">
@@ -2495,7 +2497,8 @@ function view(v){ curView = v; document.querySelectorAll("#mViews [data-v]").for
   const d = size * 1.25, c = center.clone();
   const P = {"3d":[c.x - d*.75, c.y + d*.45, c.z + d*.9], avant:[c.x, c.y, c.z + d*1.1], arriere:[c.x, c.y, c.z - d*1.1],
     gauche:[c.x - d*1.1, c.y, c.z], droite:[c.x + d*1.1, c.y, c.z], dessus:[c.x, c.y + d*1.5, c.z + 0.01]}[v];
-  fly(new THREE.Vector3(...P), c);
+  let to = new THREE.Vector3(...P); if (typeof ORTHO !== "undefined" && ORTHO) { const k = Math.tan(ORTHO.fov * Math.PI / 360) / Math.tan(Math.PI / 360); to = c.clone().add(to.sub(c).multiplyScalar(k)); }
+  fly(to, c);
   if (document.body.classList.contains("split")) { const k = SH.findIndex(s => s.view === v); if (k >= 0) showSheet(k); } }
 const M = (X, Y, Z) => new THREE.Vector3(X, Z, -Y);          // maquette (Z haut) -> scène (Y haut)
 function toDoc(v){ const p = v.clone().project(cam); if (p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return null;
@@ -3177,6 +3180,31 @@ $("mtSave").onclick = async () => { const k = Object.keys(MAT.ch); if (!k.length
     toast("Demande envoyée : je crée la version " + next + " et vous la retrouverez dans Vues → Versions."); closeSheets(); MAT.on = false; }
   catch (e) { toast(e && e.code === "consent_required" ? "Autorisez la page à commenter, puis réessayez." : "L'envoi a échoué (" + (e && e.code || "erreur") + ")."); } };
 
+// ---------- cotes principales et vue orthographique
+var DIMS = null, ORTHO = null;
+function bldBox(){ const b = new THREE.Box3(); meshes.forEach(m => { const u = m.userData || {}; if (!m.visible || /^Abords/.test(u.grp || "") || /Pelouse|Voirie|Paves|Gravier|Haie|Cloture|Arbres|Tronc|Voisins/.test(u.mat || "")) return; b.expandByObject(m); }); return b; }
+function dimsOn(){ dimsOff(); const b = bldBox(); if (b.isEmpty()) return; const g = new THREE.Group(), mat = new THREE.LineBasicMaterial({color: 0xc94a2e, depthTest: false});
+  const x0 = b.min.x, x1 = b.max.x, z0 = b.min.z, z1 = b.max.z, y0 = b.min.y, y1 = b.max.y, off = Math.max(0.8, (x1 - x0) * 0.08);
+  const L = (pts) => { const ge = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(...p))); const l = new THREE.Line(ge, mat); l.renderOrder = 999; g.add(l); };
+  const tick = 0.25;
+  L([[x0, y0, z1 + off], [x1, y0, z1 + off]]); L([[x0, y0, z1 + off - tick], [x0, y0, z1 + off + tick]]); L([[x1, y0, z1 + off - tick], [x1, y0, z1 + off + tick]]);   // largeur (façade avant = z max dans la scène)
+  L([[x1 + off, y0, z0], [x1 + off, y0, z1]]); L([[x1 + off - tick, y0, z0], [x1 + off + tick, y0, z0]]); L([[x1 + off - tick, y0, z1], [x1 + off + tick, y0, z1]]);   // profondeur
+  L([[x0 - off, y0, z1], [x0 - off, y1, z1]]); L([[x0 - off - tick, y0, z1], [x0 - off + tick, y0, z1]]); L([[x0 - off - tick, y1, z1], [x0 - off + tick, y1, z1]]);   // hauteur au faîte
+  scene.add(g); const f = v => v.toFixed(2).replace(".", ",") + " m";
+  DIMS = {g, labels: [[(x0 + x1) / 2, y0, z1 + off, f(x1 - x0)], [x1 + off, y0, (z0 + z1) / 2, f(z1 - z0)], [x0 - off, (y0 + y1) / 2, z1, "faîte " + f(y1 - y0)]].map(([x, y, z, t]) => {
+    const d = document.createElement("div"); d.className = "dimL"; d.textContent = t; document.body.appendChild(d); return {v: new THREE.Vector3(x, y, z), d}; })};
+  $("tDims").classList.add("on"); dirty = true; }
+function dimsOff(){ if (!DIMS) return; scene.remove(DIMS.g); DIMS.labels.forEach(l => l.d.remove()); DIMS = null; $("tDims").classList.remove("on"); dirty = true; }
+function dimsDraw(){ if (!DIMS) return; const r = renderer.domElement.getBoundingClientRect();
+  DIMS.labels.forEach(l => { const p = l.v.clone().project(cam), vis = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1; l.d.style.display = vis ? "" : "none";
+    if (vis) { l.d.style.left = (r.left + (p.x + 1) / 2 * r.width) + "px"; l.d.style.top = (r.top + (1 - p.y) / 2 * r.height) + "px"; } }); }
+$("tDims").onclick = () => { DIMS ? dimsOff() : dimsOn(); };
+function orthoSet(on){ const t = controls.target, d = cam.position.clone().sub(t), dist = d.length();
+  if (on && !ORTHO) { ORTHO = {fov: cam.fov, maxD: controls.maxDistance}; controls.maxDistance = size * 6 * 25; const k = Math.tan(cam.fov * Math.PI / 360) / Math.tan(Math.PI / 360); cam.fov = 2; cam.position.copy(t).add(d.setLength(dist * k)); cam.far = Math.max(2000, dist * k * 4); }
+  else if (!on && ORTHO) { const k = Math.tan(Math.PI / 360) / Math.tan(ORTHO.fov * Math.PI / 360); cam.fov = ORTHO.fov; cam.position.copy(t).add(d.setLength(dist * k)); cam.far = 2000; controls.maxDistance = ORTHO.maxD; ORTHO = null; }
+  cam.updateProjectionMatrix(); $("tOrtho").classList.toggle("on", !!ORTHO); dirty = true; }
+$("tOrtho").onclick = () => { orthoSet(!ORTHO); toast(ORTHO ? "Vue orthographique : choisissez Avant, Arrière, Gauche ou Droite pour une façade sans perspective." : "Perspective normale."); };
+
 // ---------- formats d'image des caméras
 var FMT = [["16:10", 1.6], ["16:9", 16 / 9], ["4:3", 4 / 3], ["A4 portrait", 1 / Math.SQRT2], ["A4 paysage", Math.SQRT2], ["Carré", 1]];
 (function(){ const row = $("fmtRow"); FMT.forEach(([t, v]) => { const b = document.createElement("button"); b.textContent = t; b.dataset.ar = v;
@@ -3347,7 +3375,7 @@ $("kOk").onclick = async () => { const c = curCam(); if (!c) return;
     toast("Demande envoyée. Le rendu arrivera dans la conversation et sous cette caméra."); }
   catch (e) { toast(e && e.code === "consent_required" ? "Autorisez la page à commenter, puis réessayez." : "L'envoi a échoué (" + (e && e.code || "erreur") + ")."); } };
 
-(function loop(){ requestAnimationFrame(loop); if (anim) anim(); controls.update(); renderer.render(scene, cam); compass(); drawCalMk(); if (dirty || anim) { placeMarks(); dirty = false; } })();
+(function loop(){ requestAnimationFrame(loop); if (anim) anim(); controls.update(); renderer.render(scene, cam); compass(); drawCalMk(); dimsDraw(); if (dirty || anim) { placeMarks(); dirty = false; } })();
 resize();
 }
 </script>
