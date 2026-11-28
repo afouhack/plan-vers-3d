@@ -2282,7 +2282,7 @@ body.split #stage{bottom:calc(50% + var(--tb) / 2 + env(safe-area-inset-bottom) 
 #loupe div{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid #e8891a;border-radius:50%}
 #loupe div::before,#loupe div::after{content:"";position:absolute;background:#e8891a}#loupe div::before{left:9px;top:-8px;width:2px;height:34px}#loupe div::after{top:9px;left:-8px;height:2px;width:34px}@media(prefers-reduced-motion:reduce){#calMk .pm.wait{animation:none}}
 body.krea #camBar,body.krea #sunBar{display:none}
-#mKrea{max-height:58vh}
+#mKrea,#mBatch{max-height:62vh}#bCams button{font-size:13px}
 #frameImg{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;opacity:.5;display:none}
 #frameG.img #frameImg{display:block}
 #sunLbl{font-size:12px;opacity:.8;margin-top:3px;line-height:1.3}
@@ -2315,6 +2315,7 @@ body.krea #camBar,body.krea #sunBar{display:none}
   <div id="verBox" hidden><h2 style="margin-top:12px">Versions du projet</h2><div class="grid" id="verGrid"></div></div>
   <h2 style="margin-top:10px">Outils</h2><div class="grid">
   <button id="tCutH">Coupe horizontale</button><button id="tCutV">Coupe verticale</button><button id="tMeas">Mesurer</button></div>
+  <div class="row" style="margin-top:6px"><button id="tBatch">🎬 Rendus en lot (plusieurs caméras et versions)</button></div>
 
   <input type="range" id="cutR" min="0" max="1000" value="300" hidden style="width:100%;margin-top:10px" aria-label="Position de la coupe"></div>
 
@@ -2334,6 +2335,17 @@ body.krea #camBar,body.krea #sunBar{display:none}
   <textarea id="kNote" placeholder="Remarque (facultatif) : haie taillée devant, voiture dans l'allée…" style="min-height:46px;margin-bottom:4px"></textarea>
   <div class="small">Une image = des crédits Krea. Le rendu arrive dans la conversation et sous la caméra.</div>
   <div class="row" style="position:sticky;bottom:-10px;background:var(--bar);padding:6px 0 2px"><button id="kOk" class="pri">Demander le rendu</button><button id="kCancel">Annuler</button></div></div>
+
+<div class="sheet" id="mBatch" role="dialog"><h2 style="font-size:14px;opacity:1">🎬 Rendus en lot</h2>
+  <h2>Caméras <button id="bAllC" style="min-height:30px;font-size:12px;margin-left:6px;padding:0 8px">Toutes</button></h2><div class="grid2" id="bCams"></div>
+  <div id="bVerBox"><h2 style="margin-top:10px">Versions du projet</h2><div class="grid" id="bVers"></div></div>
+  <h2 style="margin-top:10px">Rendu</h2><div class="grid2"><button id="bTypeB">Blender seul (gratuit)</button><button id="bTypeK" class="on">Blender + Krea</button></div>
+  <div id="bKBox"><h2 style="margin-top:10px">Ambiance Krea</h2><div class="grid" id="bAmb"></div>
+    <div class="row" style="margin-top:6px"><button id="bPhoto" class="on">📷 Dans la photo quand la caméra est calée</button></div></div>
+  <div class="small" id="btSun"></div>
+  <textarea id="btNote" placeholder="Remarque pour tous les rendus (facultatif)" style="min-height:44px;margin-bottom:4px"></textarea>
+  <div class="kSum" id="bSum"></div>
+  <div class="row" style="position:sticky;bottom:-10px;background:var(--bar);padding:6px 0 2px"><button id="bOk" class="pri">Demander</button><button id="bCancel">Annuler</button></div></div>
 
 <div class="sheet" id="mSend" role="dialog"><h2>Envoyer à Claude</h2><p id="sX"></p>
   <div class="row"><button id="sOk" class="pri">Tout envoyer</button><button id="sCancel">Annuler</button></div></div>
@@ -2358,7 +2370,7 @@ body.krea #camBar,body.krea #sunBar{display:none}
 </nav>
 <div id="gal" hidden role="dialog" aria-label="Galerie des rendus">
   <header><b id="galT">Galerie</b><div class="chips" id="galF"></div><button id="galX" aria-label="Fermer">✕</button></header>
-  <div id="galBody"></div></div>
+  <div id="galBody"></div><div style="padding:8px 10px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bar)"><button id="galBatch" style="width:100%;border-radius:12px;background:var(--note);border-color:var(--note);color:#fff">🎬 Demander des rendus (plusieurs caméras et versions)</button></div></div>
 <div id="lb" hidden role="dialog" aria-label="Image">
   <div id="lbStage"><img id="lbA" alt=""><div id="lbCmp" hidden><img id="lbB" alt=""></div><div id="lbLine" hidden></div></div>
   <div id="lbBar"><div id="lbInfo"></div>
@@ -2418,7 +2430,7 @@ function toDoc(v){ const p = v.clone().project(cam); if (p.z > 1 || Math.abs(p.x
   const r = renderer.domElement.getBoundingClientRect(); return {x: r.left + (p.x + 1) / 2 * r.width + scrollX, y: r.top + (1 - p.y) / 2 * r.height + scrollY}; }
 
 // ---------- feuilles (menus) : une seule ouverte à la fois
-const sheets = ["mViews", "mQ", "mNote", "mSend", "mKrea"].map($);
+const sheets = ["mViews", "mQ", "mNote", "mSend", "mKrea", "mBatch"].map($);
 function openSheet(el){ sheets.forEach(s => s.classList.toggle("open", s === el && !el.classList.contains("open"))); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
 function closeSheets(){ sheets.forEach(s => s.classList.remove("open")); document.body.classList.remove("krea"); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
 function syncTb(){ $("bViews").classList.toggle("on", $("mViews").classList.contains("open")); $("bQ").classList.toggle("on", $("mQ").classList.contains("open")); }
@@ -2934,6 +2946,48 @@ $("lbStage").addEventListener("pointerup", e => { if (lbX0 == null) return; cons
 addEventListener("keydown", e => { if ($("lb").hidden) return; if (e.key === "ArrowLeft") $("lbPrev").click(); if (e.key === "ArrowRight") $("lbNext").click(); if (e.key === "Escape") $("lbX").click(); });
 galSync();
 
+// ---------- rendus en lot : caméras × versions, Blender seul ou Blender + Krea, une seule demande
+const BT = {cams: new Set(), vers: new Set(), type: "krea", amb: "soleil", photo: true};
+function bAmbBuild(){ if ($("bAmb").children.length) return;   // AMB est défini plus bas : construit à la première ouverture
+  AMB.filter(a_ => a_[0] !== "photo").forEach(([k, t]) => { const b = document.createElement("button"); b.textContent = t; b.dataset.k = k; b.onclick = () => { BT.amb = k; bSync(); }; $("bAmb").appendChild(b); }); }
+function bVersList(){ return (window.VERSIONS || []).map(v => v.name); }
+function bBuild(){ const bc = $("bCams"); bc.innerHTML = "";
+  cams.forEach(c => { const b = document.createElement("button"); b.textContent = "📷 " + (c.name || c.id) + (c.photo != null ? " 📎" : ""); b.dataset.id = c.id; b.onclick = () => { BT.cams.has(c.id) ? BT.cams.delete(c.id) : BT.cams.add(c.id); bSync(); }; bc.appendChild(b); });
+  const V = bVersList(), bv = $("bVers"); bv.innerHTML = ""; $("bVerBox").hidden = V.length < 2;
+  V.forEach(v => { const b = document.createElement("button"); b.textContent = "Version " + v; b.dataset.v = v; b.onclick = () => { BT.vers.has(v) ? BT.vers.delete(v) : BT.vers.add(v); bSync(); }; bv.appendChild(b); }); }
+function bSync(){ $("bCams").querySelectorAll("button").forEach(b => b.classList.toggle("on", BT.cams.has(b.dataset.id)));
+  $("bVers").querySelectorAll("button").forEach(b => b.classList.toggle("on", BT.vers.has(b.dataset.v)));
+  $("bTypeB").classList.toggle("on", BT.type === "blender"); $("bTypeK").classList.toggle("on", BT.type === "krea"); $("bKBox").hidden = BT.type !== "krea";
+  $("bAmb").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === BT.amb)); $("bPhoto").classList.toggle("on", BT.photo);
+  $("bAllC").textContent = BT.cams.size === cams.length && cams.length ? "Aucune" : "Toutes";
+  $("btSun").textContent = SUN.real ? "Soleil réel : le " + new Date(SUN.date + "T12:00").toLocaleDateString("fr-BE", {day: "numeric", month: "long"}) + " à " + hLabel(SUN.hr) + " (réglable avec ☀)." : "Lumière : celle de l'ambiance (ou le vrai soleil, avec ☀).";
+  const nv = bVersList().length > 1 ? BT.vers.size : 1, n = BT.cams.size * nv;
+  $("bSum").textContent = !n ? "Choisissez au moins une caméra" + (bVersList().length > 1 && !BT.vers.size ? " et une version." : ".") :
+    n + " image" + (n > 1 ? "s" : "") + " (" + BT.cams.size + " caméra" + (BT.cams.size > 1 ? "s" : "") + (bVersList().length > 1 ? " × " + nv + " version" + (nv > 1 ? "s" : "") : "") + ")" + (BT.type === "krea" ? " · " + n + " rendu" + (n > 1 ? "s" : "") + " Krea (crédits)" : " · Blender, gratuit");
+  $("bOk").disabled = !n; }
+function openBatch(){ galClose(); if (!cams.length) { toast("Posez d'abord une caméra (＋ en haut de l'écran)."); return; }
+  if (!BT.cams.size) cams.forEach(c => BT.cams.add(c.id)); if (!BT.vers.size && curVersion) BT.vers.add(curVersion);
+  bAmbBuild(); bBuild(); bSync(); openSheet($("mBatch")); }
+$("tBatch").onclick = openBatch; $("galBatch").onclick = openBatch; $("bCancel").onclick = () => closeSheets();
+$("bAllC").onclick = () => { if (BT.cams.size === cams.length) BT.cams.clear(); else cams.forEach(c => BT.cams.add(c.id)); bSync(); };
+$("bTypeB").onclick = () => { BT.type = "blender"; bSync(); }; $("bTypeK").onclick = () => { BT.type = "krea"; bSync(); }; $("bPhoto").onclick = () => { BT.photo = !BT.photo; bSync(); };
+$("bOk").onclick = async () => {
+  if (!CM || !CM.sendToClaude) { toast("L'envoi n'est pas disponible ici : ouvrez la page sur claude.ai."); return; }
+  try { const can = await CM.canSendToClaude(); if (can !== "available") { toast("L'envoi à Claude n'est pas disponible pour l'instant."); return; } } catch (e) {}
+  const V = bVersList().length > 1 ? [...BT.vers] : [null], lines = [], note = $("btNote").value.trim();
+  cams.filter(c => BT.cams.has(c.id)).forEach(c => V.forEach(v => {
+    const photo = BT.type === "krea" && BT.photo && c.photo != null && SH[c.photo];
+    const prm = ["id=" + c.id, "nom=" + (c.name || ""), "type=" + BT.type, "mode=" + (photo ? "photo" : "batiment"), photo ? "photo=" + c.photo + ":" + SH[c.photo].name.replace(/[;\]]/g, " ") : null,
+      "ambiance=" + (photo ? "photo" : BT.amb), "soleil=" + (SUN.real ? sunMoment() : "ambiance"), "cadre=" + (c.ar || 1.6).toFixed(3), v ? "version=" + v : null].filter(Boolean).join("; ");
+    lines.push("K. [krea:cam:" + c.pos.map(x => (+x).toFixed(2)).join(",") + ">" + c.target.map(x => (+x).toFixed(2)).join(",") + "|" + c.lens + "mm] " + prm); }));
+  const parts = []; let cur = [];
+  lines.forEach(l => { if ((cur.join("\n") + l).length > 3500) { parts.push(cur); cur = []; } cur.push(l); }); parts.push(cur);
+  try { const anchor = await CM.anchorFor($("title"));
+    for (let i = 0; i < parts.length; i++) await CM.sendToClaude({anchor, text: "Demande de rendus en lot (visionneuse) : " + lines.length + " image(s)" + (parts.length > 1 ? " — partie " + (i + 1) + "/" + parts.length : "") + "\n" + parts[i].join("\n") + (note && i === parts.length - 1 ? "\nRemarque : " + note : "")});
+    cams.filter(c => BT.cams.has(c.id)).forEach(c => c.sent = true); saveCams(cams.filter(c => BT.cams.has(c.id))); $("btNote").value = ""; closeSheets();
+    toast("Demande envoyée : " + lines.length + " image(s). Elles arriveront dans la Galerie."); }
+  catch (e) { toast(e && e.code === "consent_required" ? "Autorisez la page à commenter, puis réessayez." : "L'envoi a échoué (" + (e && e.code || "erreur") + ")."); } };
+
 // ---------- mise en page : la 3D reste visible au-dessus du panneau ouvert (téléphone surtout)
 function layout(){ const H = innerHeight, vis = el => el && !el.hidden && getComputedStyle(el).display !== "none";
   const cb = $("camBar"), sb = $("sunBar"), tb = $("tb"), tbTop = tb.style.visibility === "hidden" ? H : tb.getBoundingClientRect().top;
@@ -3173,7 +3227,7 @@ def parse_krea(text):
         out.append({"id": kv.get("id") or f"k{len(out) + 1}", "name": kv.get("nom") or f"vue{len(out) + 1}", "pos": v[:3], "target": v[3:6], "lens": v[6],
                     "mode": kv.get("mode", "batiment"), "photo": int(ph.split(":")[0]) if ph and ph.split(":")[0].isdigit() else None,
                     "photo_name": ph.split(":", 1)[1] if ph and ":" in ph else None, "ambiance": kv.get("ambiance", "soleil"),
-                    "soleil": kv.get("soleil", "ambiance"), "ar": float(kv.get("cadre", 1.6)), "version": kv.get("version"),
+                    "soleil": kv.get("soleil", "ambiance"), "ar": float(kv.get("cadre", 1.6)), "version": kv.get("version"), "type": kv.get("type", "krea"),
                     "note": (m.group(9) or "").strip()})
     return out
 
@@ -3205,9 +3259,13 @@ def cmd_krea(a):
     cfg = json.load(open(a.config)) if a.config and os.path.exists(a.config) else {}
     reqs = parse_krea(txt)
     if not reqs: sys.exit("aucune demande [krea:…] trouvée dans le texte")
+    mg = re.search(r"\n\s*Remarque\s*:\s*([^\n]*)\s*$", txt)   # remarque commune d'une demande en lot
+    for q in reqs:
+        if not q["note"] and mg: q["note"] = mg.group(1).strip()
+    vglb = dict(x.split("=", 1) for x in (a.variant_glb or []))
     geo = cfg.get("geo"); res = []
     for q in reqs:
-        d = os.path.join(a.out, re.sub(r"[^\w-]+", "_", q["name"]) or q["id"]); os.makedirs(d, exist_ok=True)
+        d = os.path.join(a.out, (re.sub(r"[^\w-]+", "_", q["name"]) or q["id"]) + (f"_v{q['version']}" if q.get("version") else "")); os.makedirs(d, exist_ok=True)
         W = 1600 if q["ar"] >= 1 else int(round(1600 * q["ar"])); H = int(round(W / q["ar"]))
         B = {"cameras": [{"name": "base", "pos": q["pos"], "target": q["target"], "lens": q["lens"], **({"exact": True} if q["mode"] == "photo" else {})}],
              "size": f"{W}x{H}"}
@@ -3223,12 +3281,14 @@ def cmd_krea(a):
             for k_ in ("sun_strength", "haze"):
                 if k_ in pr: B[k_] = pr[k_]
         bj = os.path.join(d, "beauty.json"); json.dump(B, open(bj, "w"), indent=1, ensure_ascii=False)
-        glb = a.glb or "sortie/<Projet>.glb"
+        glb = vglb.get(q.get("version") or "", a.glb or "sortie/<Projet>.glb")
         base = os.path.join(d, "base.png" if q["mode"] == "photo" else "base.jpg")
         r = {"demande": q, "dossier": d, "beauty": bj,
              "blender": f"python3 plan3d.py blender --glb {glb} --beauty {bj} --render {base} --samples {a.samples}",
              "image_base": os.path.splitext(base)[0] + "_base" + (".png" if q["mode"] == "photo" else ".jpg"),
-             "prompt": krea_prompt(q, cfg), "modele_conseille": "Nano Banana Pro (édition d'image, sans « style transfer »)",
+             **({"prompt": krea_prompt(q, cfg), "modele_conseille": "Nano Banana Pro (édition d'image, sans « style transfer »)"} if q["type"] == "krea" else {"krea": "non : rendu Blender seul"}),
+             "galerie": [{"kind": "blender", "file": "<image_base>", "cam": q["id"], "camName": q["name"], "version": q.get("version"), "title": q["ambiance"] if q["type"] == "krea" else "rendu"}]
+                        + ([{"kind": "krea", "file": os.path.join(d, "krea.jpg"), "cam": q["id"], "camName": q["name"], "version": q.get("version"), "title": q["ambiance"]}] if q["type"] == "krea" else []),
              "renders_entry": {"file": os.path.join(d, "krea.jpg"), "title": q["ambiance"].capitalize(),
                                "cam": {"id": q["id"], "name": q["name"], "pos": q["pos"], "target": q["target"], "lens": q["lens"], "ar": q["ar"],
                                        **({"photo": q["photo"]} if q["photo"] is not None else {})}}}
@@ -3514,6 +3574,7 @@ def main():
     p = sp.add_parser("krea", help="demande de rendu Krea venue de la visionneuse → beauty.json, commande Blender, prompt")
     p.add_argument("text", nargs="?", default="", help="texte du commentaire (ou fichier)"); p.add_argument("--config"); p.add_argument("--glb")
     p.add_argument("--out", default="krea"); p.add_argument("--samples", type=int, default=96)
+    p.add_argument("--variant-glb", action="append", help="maquette d'une version : B=sortie/version_B/_phase_toit.glb (répétable)")
     p.add_argument("--composite", help="rendu transparent (PNG) à incruster"); p.add_argument("--photo", help="photo d'origine pour --composite")
     p = sp.add_parser("calage", help="caler une caméra sur une photo : grille, reperes, resoudre")
     p.add_argument("mode", choices=["grille", "reperes", "resoudre"]); p.add_argument("--photo"); p.add_argument("--glb"); p.add_argument("--out", default="calage")

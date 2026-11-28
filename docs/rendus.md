@@ -44,6 +44,7 @@ L'utilisateur choisit tout dans la visionneuse : sur une caméra, « Rendu Krea 
 
 « Demander le rendu » m'envoie aussitôt une ligne, en commentaire sur la maquette :
 `K. [krea:cam:x,y,z>tx,ty,tz|26mm] id=c17…; nom=Rue; mode=photo; photo=3:Photo terrain nu — rue; ambiance=couchant; soleil=2026-06-21T19:30; cadre=1.333` (+ `Remarque : …`).
+**Rendus en lot** : Galerie → « 🎬 Demander des rendus » (ou Vues → Outils) : il coche des caméras et des versions, choisit « Blender seul » ou « Blender + Krea », une ambiance, et « dans la photo quand la caméra est calée ». Il arrive une ligne `K.` par caméra × version, avec `type=blender|krea` et `version=…` (une remarque commune en fin de message). Même traitement, ligne par ligne : `plan3d.py krea "<texte>" --config config.json --glb sortie/_phase_toit.glb --variant-glb B=sortie/version_B/_phase_toit.glb …` donne un dossier par caméra et version, la bonne maquette pour chaque version, le prompt seulement pour les lignes Krea, et les entrées `galerie` à remplir. Lance les rendus Blender un par un, envoie les Krea, mets tout dans la galerie, puis réponds une fois dans le fil.
 Ce toucher **vaut accord pour les crédits** de cette image : pas besoin de redemander. Une seule image par demande ; une nouvelle génération (essai raté, variante) se redemande.
 
 Traitement :
