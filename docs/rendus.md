@@ -9,7 +9,7 @@ Envoie avec SendUserFile :
 - le DAE, le GLB, l'OBJ zippé avec son .mtl et `textures/`, le .blend s'il a été produit ;
 - les rendus.
 
-Maillage : `blender` nettoie la topologie avant d'exporter le FBX et le .blend. Les triangles d'un même plan sont fusionnés en quads et en faces planes : un pan de mur devient une seule face autour de ses baies, et le maillage reste facile à retravailler dans Blender. Sur Marchisello, on passe de 26 700 triangles à 8 300 faces, dont 91 % de quads. Les UV, les matériaux et les arêtes vives sont conservés. Le GLB et la visionneuse restent triangulés, le format l'impose. `--tris` garde le maillage brut.
+Maillage : `blender` nettoie la topologie avant d'exporter le FBX et le .blend. Les triangles d'un même plan sont fusionnés en quads et en faces planes : un pan de mur devient une seule face autour de ses baies, et le maillage reste facile à retravailler dans Blender. Sur une maison avec abords, on passe de 26 700 triangles à 8 300 faces, dont 91 % de quads. Les UV, les matériaux et les arêtes vives sont conservés. Le GLB et la visionneuse restent triangulés, le format l'impose. `--tris` garde le maillage brut.
 
 Compte rendu court : ce qui a été modélisé, les hypothèses de hauteurs, de matériaux et de voisins, ce qui reste approximatif. Ne publie ni n'exporte rien ailleurs (GitHub, etc.) sans que l'utilisateur ait validé la version.
 

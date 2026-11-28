@@ -11,7 +11,7 @@ La page ne charge que le projet ouvert (ses fichiers, environ 1 à 10 Mo) : la l
 1. `python3 plan3d.py viewer --glb … [--variant B=…] --sheets … --questions … --config config.json --photos photos.json --title "Projet — phase" --out vis` (comme une visionneuse normale, sans `--atelier`).
 2. `upload_asset` sur l'Atelier de `vis/sheets.js`, `questions.js`, `model.js`, chaque `model_X.js`, `extras.js` (pas `variants.js`). Écris `map.json` : `{"sheets.js": "<opaque_id>", …}`.
 3. `python3 plan3d.py atelier --vis vis --map map.json` → `vis/variants_atelier.js` (les versions pointent vers leurs fichiers) : `upload_asset` sous le nom `variants.js`, ajoute son id dans `map.json` sous `"variants.js"`.
-4. `python3 plan3d.py atelier --vis vis --map map.json --id <id-court> --nom "Marchisello" --titre "Marchisello — toiture" --phase toiture` → l'opération à passer telle quelle à `db_write` (`set projets/<id>`). Un projet existant : lis d'abord `projets/<id>` (`db_get`) pour son `ifVersion`.
+4. `python3 plan3d.py atelier --vis vis --map map.json --id <id-court> --nom "Maison Dupont" --titre "Maison Dupont — toiture" --phase toiture` → l'opération à passer telle quelle à `db_write` (`set projets/<id>`). Un projet existant : lis d'abord `projets/<id>` (`db_get`) pour son `ifVersion`.
 5. Rien à republier : l'utilisateur rouvre l'Atelier (ou change de projet) et voit la nouvelle version.
 
 Les anciens fichiers d'une version précédente restent stockés ; supprime-les seulement si l'allocation se remplit, et seulement sur sa demande.

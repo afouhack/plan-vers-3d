@@ -123,7 +123,7 @@ Sans plan des abords, place-les d'après les photos et ce que dit l'utilisateur.
 
 **Exemple réel** (maison en L avec annexe à toit plat, DXF en cm, calques d'un dessinateur belge) : 15 lignes de config suffisent.
 ```json
-{"name": "Marchisello", "source": "plan.dxf", "units": "cm", "clip": [2931, -2140.5, 2948, -2127],
+{"name": "Maison Dupont", "source": "plan.dxf", "units": "cm", "clip": [2931, -2140.5, 2948, -2127],
  "wall_material": "Brique_rouge",
  "levels": [{"name": "RDC", "height": 2.60, "slab": 0.20, "wall_layers": ["murs existants", "nouveau mur"],
    "openings": [{"layers": ["013*", "018"], "prefix": "B", "fill": "auto", "sill": 0.9, "head": 2.10, "door_head": 2.15}]}],
@@ -148,7 +148,7 @@ Ce qu'il te reste à faire :
 - trancher quand la façade « existant » et le plan « projet » ne disent pas la même chose. Ajoute `"read": false` sur une planche à ne pas lire, et laisse lire en premier la façade projet, placée avant la façade existante dans `sheets` ;
 - n'écrire des `overrides` que pour ce que la façade ne dit pas : composition des vantaux (`layout`), porte ou fenêtre (`fill`).
 
-Sur Marchisello, la lecture retrouve d'elle-même les 6 baies de la façade avant, arc et allège de 1,55 m compris, soit tout ce qui avait été corrigé à la main.
+Sur un projet réel, la lecture retrouve d'elle-même les 6 baies de la façade avant, arc et allège de 1,55 m compris, soit tout ce qui avait été corrigé à la main.
 
 ### Détails types
 

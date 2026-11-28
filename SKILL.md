@@ -35,7 +35,7 @@ Tout passe par un seul script, `plan3d.py`, dans le dépôt GitHub privé `afouh
 pip install --break-system-packages -q ezdxf trimesh shapely pymupdf pycollada mapbox-earcut manifold3d rtree matplotlib pillow
 pip install --break-system-packages -q bpy   # Blender en module : FBX, .blend et rendus
 ```
-Appelle `add_repo` (owner `afouhack`, repo `plan-vers-3d`, access `read`), clone comme l'indique sa réponse (par exemple dans `/home/claude/plan-vers-3d`), puis `python3 /home/claude/plan-vers-3d/plan3d.py …`. Ne réécris jamais le script de mémoire. Dépôt inaccessible : dis-le et demande de reconnecter GitHub. Si `bpy` ne s'installe pas, GLB, OBJ et DAE marchent ; seuls FBX, .blend et rendus manquent : le dire.
+Le dépôt est public : `git clone --depth 1 https://github.com/afouhack/plan-vers-3d /home/claude/plan-vers-3d` (ou `git -C /home/claude/plan-vers-3d pull` s'il est déjà là), sans `add_repo` ni demande d'accès, puis `python3 /home/claude/plan-vers-3d/plan3d.py …`. `add_repo` (owner `afouhack`, repo `plan-vers-3d`) seulement pour pousser une version validée, ou si le clone échoue. Ne réécris jamais le script de mémoire. Si `bpy` ne s'installe pas, GLB, OBJ et DAE marchent ; seuls FBX, .blend et rendus manquent : le dire.
 
 ## 2. Déroulé
 

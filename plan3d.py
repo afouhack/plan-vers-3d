@@ -3598,7 +3598,7 @@ ATELIER_BOOT = """<style>
   // ---- nouveau projet
   function newProject(){ const box = $h("npBox"); const st = {sit: "existant", photos: [], plans: []};
     box.innerHTML = '<div id="np"><h2>Nouveau projet</h2>' +
-      '<label for="npN">Nom du projet</label><input type="text" id="npN" placeholder="ex. Marchisello">' +
+      '<label for="npN">Nom du projet</label><input type="text" id="npN" placeholder="ex. Maison Dupont">' +
       '<label for="npC">Client (facultatif)</label><input type="text" id="npC">' +
       '<label for="npA">Adresse ou commune</label><input type="text" id="npA" placeholder="sert au vrai nord et au relevé des abords">' +
       '<label>Situation</label><div class="seg"><button data-s="existant" class="on">Bâtiment existant</button><button data-s="terrain">Terrain nu</button></div>' +

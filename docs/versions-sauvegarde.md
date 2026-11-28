@@ -28,7 +28,7 @@ Les fichiers de travail (`/home/claude/...`) ne survivent pas à la conversation
 2. `upload_asset` des morceaux et de `sauvegarde.json` sur l'artifact de la maquette (capacités `assets` et `downloads`). Dans la maquette, menu Vues → « Télécharger le dossier du projet » rend un vrai .zip ; passe `--backup /_blob/<id>` et `--hub <url>` à `viewer`.
 3. `db_write` (merge) de `projets/<id>` sur la page des projets : phase, date, prochaine étape, `etat`, identifiants des morceaux, vignette (asset de la page).
 
-**Reprendre** (« reprends le projet Marchisello ») :
+**Reprendre** (« reprends le projet Dupont ») :
 1. `db_get projets/<id>` → réécris `config.json`, `questions.json` et `cameras_rendu.json` depuis `etat`.
 2. Les gros fichiers (le DXF) ne passent pas par le chat (read_asset s'arrête à 4 Mo et remplirait la conversation). Demande à l'utilisateur de rejoindre le dossier téléchargé depuis la maquette (zip, puis `unzip`), ou le DXF d'origine.
 3. Reconstruis la phase en cours, puis republie la même maquette (même slug) pour garder commentaires et caméras.

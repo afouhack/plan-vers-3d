@@ -55,7 +55,7 @@ Outils du menu « Vues » :
 - **coupe verticale**, à comparer avec les coupes du DXF ;
 - **mesure** entre deux points, avec distance et hauteur.
 
-La visionneuse reçoit un GLB allégé, sans normales et avec des textures JPEG : environ 2,7 Mo au lieu de 6 sur Marchisello, donc rapide sur téléphone. Ajoute `--photos photos.json` pour y joindre les photos (§0).
+La visionneuse reçoit un GLB allégé, sans normales et avec des textures JPEG : environ 2,7 Mo au lieu de 6 sur une maison avec abords, donc rapide sur téléphone. Ajoute `--photos photos.json` pour y joindre les photos (§0).
 
 **Tes questions, montrées sur la vue et sur le plan** : chaque doute (forme de toit incertaine, baie ambiguë, hauteur non cotée, débord inconnu) devient une entrée de `questions.json` :
 ```json
