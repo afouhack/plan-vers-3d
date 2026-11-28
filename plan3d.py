@@ -2446,7 +2446,7 @@ function describe(hit){ const p = hit.point, m = hit.object.userData, X = p.x, Y
   return {X, Y, Z, part, obj: m.grp + "_" + m.mat, text: part + " · h " + Z.toFixed(2).replace(".", ",") + " m"}; }
 let downC = null;
 renderer.domElement.addEventListener("pointerdown", e => { downC = {x: e.clientX, y: e.clientY, t: performance.now()}; });
-renderer.domElement.addEventListener("pointerup", e => { if (!downC || Math.hypot(e.clientX - downC.x, e.clientY - downC.y) > 6) return; const h = pick(e); downC = null; if (!h) return;
+renderer.domElement.addEventListener("pointerup", e => { if (ptMode) { downC = null; return; } if (!downC || Math.hypot(e.clientX - downC.x, e.clientY - downC.y) > 6) return; const h = pick(e); downC = null; if (!h) return;
   const d = describe(h);
   if (noteMode) { newNote({at: [d.X, d.Y, d.Z], obj: d.obj, where: d.part + ", h " + d.Z.toFixed(2) + " m"}); return; }
   toast(d.text); });
@@ -2749,8 +2749,8 @@ function calUI(){ const on = calibK != null; $("calRow").hidden = !on; $("calInf
   $("pAdd").classList.toggle("on", ptMode > 0); $("pAdd").textContent = ptMode ? "✋ Fini" : (n ? "📍 Ajouter des points" : "📍 Poser des points");
   $("frameT").textContent = ptMode === 1 ? "Point " + (n + 1) + " · touchez un angle sur la MAQUETTE" : ptMode === 2 ? "Point " + (n + 1) + " · même endroit sur la PHOTO (glissez, relâchez)" : "Cadre de la photo";
   if ($("calInfo").dataset.keep) return;
-  $("calInfo").innerHTML = ptMode === 1 ? "<b>Point " + (n + 1) + " – 1/2 :</b> touchez un angle bien visible sur la maquette (vous pouvez tourner la vue entre deux points)."
-    : ptMode === 2 ? "<b>Point " + (n + 1) + " – 2/2 :</b> posez le doigt sur la photo, glissez avec la loupe jusqu'au même endroit, relâchez."
+  $("calInfo").innerHTML = ptMode === 1 ? "<b>Point " + (n + 1) + " – 1/2 :</b> touchez brièvement un angle sur la maquette. Pour bouger : un doigt tourne, deux doigts zooment et déplacent."
+    : ptMode === 2 ? "<b>Point " + (n + 1) + " – 2/2 :</b> un doigt sur la photo, glissez avec la loupe jusqu'au même endroit, relâchez. Deux doigts pour zoomer."
     : n < 4 ? "Points : " + n + "/4 minimum (6 c'est mieux), sur plusieurs façades, le faîte, le sol ou les voisins. Touchez « 📍 Poser des points »."
     : n + " points. « 🎯 Ajuster » calcule la caméra ; vous pouvez encore retoucher à la main."; }
 function frameUV(ev){ const r = $("frameG").getBoundingClientRect(); return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height]; }
@@ -2768,10 +2768,16 @@ function loupe(ev){ const L = $("loupe"), uv = frameUV(ev), rf = $("frameG").get
   L.hidden = false; L.style.left = (ev.clientX - 64) + "px"; L.style.top = (ev.clientY - 64 - LOFF) + "px";
   L.style.backgroundImage = "url(" + $("frameImg").src + ")"; L.style.backgroundSize = (rf.width * LZ) + "px " + (rf.height * LZ) + "px";
   L.style.backgroundPosition = (64 - uv[0] * rf.width * LZ) + "px " + (64 - uv[1] * rf.height * LZ) + "px"; }
-renderer.domElement.addEventListener("pointerdown", e => { calDown = ptMode ? {x: e.clientX, y: e.clientY} : null; if (ptMode === 2) { e.stopImmediatePropagation(); loupe(e); } }, true);
-renderer.domElement.addEventListener("pointermove", e => { if (ptMode === 2 && calDown) { e.stopImmediatePropagation(); loupe(e); } }, true);
-renderer.domElement.addEventListener("pointerup", e => { if (!ptMode || !calDown) return; e.stopImmediatePropagation(); $("loupe").hidden = true;
-  if (ptMode === 1 && Math.hypot(e.clientX - calDown.x, e.clientY - calDown.y) > 16) { calDown = null; calMsg("Vue tournée. Pour poser le point, touchez la maquette sans glisser."); return; } calDown = null;
+// Étape maquette : la vue reste libre (un doigt tourne, deux doigts zooment et déplacent) ; seul un toucher bref d'un doigt pose le point.
+// Étape photo : un doigt place le point avec la loupe ; deux doigts zooment et déplacent la vue.
+const calPtrs = new Set(); let calMulti = false;
+renderer.domElement.addEventListener("pointerdown", e => { calPtrs.add(e.pointerId); if (calPtrs.size > 1) { calMulti = true; $("loupe").hidden = true; if (ptMode === 2) controls.enabled = true; }
+  if (!ptMode || calMulti) return; calDown = {x: e.clientX, y: e.clientY, t: performance.now()}; if (ptMode === 2) { e.stopImmediatePropagation(); loupe(e); } }, true);
+renderer.domElement.addEventListener("pointermove", e => { if (ptMode === 2 && calDown && !calMulti) { e.stopImmediatePropagation(); loupe(e); } }, true);
+const calEnd = e => { calPtrs.delete(e.pointerId); if (calMulti) { calDown = null; if (!calPtrs.size) { calMulti = false; if (ptMode === 2) controls.enabled = false; } return true; } return false; };
+renderer.domElement.addEventListener("pointercancel", e => { calEnd(e); calDown = null; $("loupe").hidden = true; }, true);
+renderer.domElement.addEventListener("pointerup", e => { if (calEnd(e)) return; if (!ptMode || !calDown) return; if (ptMode === 2) e.stopImmediatePropagation(); $("loupe").hidden = true;
+  if (ptMode === 1 && (Math.hypot(e.clientX - calDown.x, e.clientY - calDown.y) > 16)) { calDown = null; return; } calDown = null;   // un glisser : la vue a tourné, pas de point
   if (ptMode === 1) { const h = pick(e); if (!h) { calMsg("Ce toucher n'a pas atteint la maquette : touchez un mur, une baie ou le toit."); return; }
     let pt = h.point.clone();
     if (h.face) { const g = h.object.geometry.attributes.position; let best = null, bd = 0.35;   // accroche au sommet le plus proche (angle de mur, coin de baie)
