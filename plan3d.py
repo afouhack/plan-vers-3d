@@ -2282,7 +2282,10 @@ body.split #stage{bottom:calc(50% + var(--tb) / 2 + env(safe-area-inset-bottom) 
 #loupe div{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid #e8891a;border-radius:50%}
 #loupe div::before,#loupe div::after{content:"";position:absolute;background:#e8891a}#loupe div::before{left:9px;top:-8px;width:2px;height:34px}#loupe div::after{top:9px;left:-8px;height:2px;width:34px}@media(prefers-reduced-motion:reduce){#calMk .pm.wait{animation:none}}
 body.krea #camBar,body.krea #sunBar{display:none}
-#mKrea,#mBatch{max-height:62vh}#bCams button{font-size:13px}
+#mKrea,#mBatch{max-height:62vh}
+body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opacity:.6}
+#pjList button{display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;margin-bottom:6px;padding:8px 12px;min-height:54px}
+#pjList button small{font-weight:400;opacity:.7;font-size:12px}#pjList button.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}#bCams button{font-size:13px}
 .micw{position:relative}.micw textarea{padding-right:52px}
 .mic{position:absolute;right:6px;top:6px;width:42px;height:42px;min-height:42px!important;padding:0!important;border-radius:50%!important;font-size:19px!important;flex:none}
 .mic.rec{background:#d23b2a!important;border-color:#d23b2a!important;color:#fff!important;animation:blink 1.2s infinite}
@@ -2351,6 +2354,9 @@ body.krea #camBar,body.krea #sunBar{display:none}
   <div class="kSum" id="bSum"></div>
   <div class="row" style="position:sticky;bottom:-10px;background:var(--bar);padding:6px 0 2px"><button id="bOk" class="pri">Demander</button><button id="bCancel">Annuler</button></div></div>
 
+<div class="sheet" id="mProj" role="dialog"><h2 style="font-size:14px;opacity:1">Projets de l'Atelier</h2><div id="pjList"></div>
+  <div class="small">Un nouveau projet ? Envoie-moi ses plans dans une conversation : je l'ajoute ici.</div></div>
+
 <div class="sheet" id="mSend" role="dialog"><h2>Envoyer à Claude</h2><p id="sX"></p>
   <div class="row"><button id="sOk" class="pri">Tout envoyer</button><button id="sCancel">Annuler</button></div></div>
 
@@ -2397,7 +2403,9 @@ const PARTS = {Toiture:"Toiture",Toit_plat:"Toit plat",Rives:"Planche de rive / 
   Joint_mortier:"Linteau",Dalle:"Dalle",Enduit_interieur:"Mur intérieur",Pelouse:"Pelouse",Voirie:"Voirie",Paves:"Pavés",Gravier:"Gravier",
   Haie:"Haie",Cloture:"Clôture",Voisins:"Voisin",VoisinsToit:"Toit du voisin",Pierre_bleue:"Pierre bleue",Arbres:"Arbre",Tronc:"Arbre"};
 const ROOF = /^(Toiture|Toit_plat|Rives|Zinc|Couvre_mur)$/;
-const KEY = "maquette-notes:" + document.title;
+const PJ = window.PROJET || null, COLP = PJ ? "projets/" + PJ.id + "/" : "";   // Atelier 3D : un projet parmi d'autres
+const ctxT = t => PJ ? "[projet:" + PJ.id + " — " + PJ.nom + "]\n" + t : t;
+const KEY = "maquette-notes:" + (PJ ? "atelier:" + PJ.id : document.title);
 const stage = $("stage"), toastEl = $("toast");
 let toastT = 0; function toast(m){ toastEl.textContent = m; toastEl.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove("show"), 3500); }
 
@@ -2434,7 +2442,7 @@ function toDoc(v){ const p = v.clone().project(cam); if (p.z > 1 || Math.abs(p.x
   const r = renderer.domElement.getBoundingClientRect(); return {x: r.left + (p.x + 1) / 2 * r.width + scrollX, y: r.top + (1 - p.y) / 2 * r.height + scrollY}; }
 
 // ---------- feuilles (menus) : une seule ouverte à la fois
-const sheets = ["mViews", "mQ", "mNote", "mSend", "mKrea", "mBatch"].map($);
+const sheets = ["mViews", "mQ", "mNote", "mSend", "mKrea", "mBatch", "mProj"].map($);
 function openSheet(el){ sheets.forEach(s => s.classList.toggle("open", s === el && !el.classList.contains("open"))); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
 function closeSheets(){ if (typeof micStop === "function") micStop(); sheets.forEach(s => s.classList.remove("open")); document.body.classList.remove("krea"); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
 function syncTb(){ $("bViews").classList.toggle("on", $("mViews").classList.contains("open")); $("bQ").classList.toggle("on", $("mQ").classList.contains("open")); }
@@ -2534,7 +2542,7 @@ $("sOk").onclick = async () => {
   const lines = notes.map((n, i) => noteLine(n, i)).concat(pcs.map(c => camLine(c, cams.indexOf(c))));
   lines.forEach(l0 => { const l = l0 + "\n"; if (new Blob([cur + l]).size > 3900) { chunks.push(cur); cur = "(suite)\n"; } cur += l; }); chunks.push(cur);
   try { const anchor = await CM.anchorFor($("title"));
-    for (const c of chunks) await CM.sendToClaude({anchor, text: c});
+    for (const c of chunks) await CM.sendToClaude({anchor, text: ctxT(c)});
     notes = []; saveNotes(); pcs.forEach(c => c.sent = true); saveCams(pcs); closeSheets(); toast("Envoyé à Claude. Sa réponse arrivera dans le fil de commentaires.");
   } catch (e) { toast(e && e.code === "consent_required" ? "Autorisez la page à commenter, puis réessayez." : "L'envoi a échoué (" + (e && e.code || "erreur") + "). Vos commentaires sont gardés."); } };
 
@@ -2610,8 +2618,9 @@ loadModel(window.MODEL_B64);
       curVersion = v.name; $("title").textContent = TITLE0 + " — version " + v.name;
       if (!v.file) { loadModel(window.MODEL_B64); return; }
       if (window.MODEL_B64_V && window.MODEL_B64_V[v.name]) { loadModel(window.MODEL_B64_V[v.name]); return; }
-      toast("Chargement de la version " + v.name + "…"); const sc_ = document.createElement("script"); sc_.src = v.file;
-      sc_.onload = () => loadModel(window.MODEL_B64_V[v.name]); sc_.onerror = () => toast("La version " + v.name + " n'a pas pu être chargée."); document.head.appendChild(sc_); }; });
+      toast("Chargement de la version " + v.name + "…");
+      fetch(v.file).then(r => { if (!r.ok) throw 0; return r.text(); }).then(t => { const sc_ = document.createElement("script"); sc_.textContent = t; document.head.appendChild(sc_); loadModel(window.MODEL_B64_V[v.name]); })
+        .catch(() => { const sc_ = document.createElement("script"); sc_.src = v.file; sc_.onload = () => loadModel(window.MODEL_B64_V[v.name]); sc_.onerror = () => toast("La version " + v.name + " n'a pas pu être chargée."); document.head.appendChild(sc_); }); }; });
   $("title").textContent = TITLE0 + " — version " + curVersion; })();
 controls.addEventListener("change", () => { dirty = true; });
 
@@ -2890,11 +2899,11 @@ function fitCam(quiet){ const P = calPts.filter(q => q.p); if (P.length < 4) { t
 // ---------- base de l'artifact : caméras (gardées partout, lisibles par Claude) et galerie des rendus
 let DB = null, dbSeen = null;
 function camBody(c){ const o = {}; ["name", "pos", "target", "lens", "ar", "photo", "pts", "sent"].forEach(k => { if (c[k] !== undefined) o[k] = c[k]; }); o.t = c.t || +String(c.id).replace(/\D/g, "").slice(0, 13) || Date.now(); return o; }
-async function dbCam(x){ if (!DB) return; try { if (x && x.del) await DB.collection("cameras").doc(x.del).delete(); else if (x && x.id) await DB.collection("cameras").doc(x.id).set(camBody(x)); }
+async function dbCam(x){ if (!DB) return; try { if (x && x.del) await DB.collection(COLP + "cameras").doc(x.del).delete(); else if (x && x.id) await DB.collection(COLP + "cameras").doc(x.id).set(camBody(x)); }
   catch (e) { if (e && e.code === "invalid_argument") toast("Caméras gardées seulement sur cet appareil (pas le droit d'écrire ici)."); } }
 let GALDB = [];
 (async () => { try { const d = await window.claude?.use?.("db"); if (!d) return; DB = d;
-  DB.collection("cameras").onSnapshot(snap => {
+  DB.collection(COLP + "cameras").onSnapshot(snap => {
     const remote = snap.docs.filter(x => x.exists).map(x => Object.assign({id: x.id}, x.data())), rIds = new Set(remote.map(r => r.id));
     const first = dbSeen === null, local = first ? cams.filter(c => !rIds.has(c.id)) : [];
     // au premier passage, les caméras de cet appareil (ou de la publication) qui manquent dans la base y sont copiées
@@ -2902,7 +2911,7 @@ let GALDB = [];
     try { localStorage.setItem(CKEY, JSON.stringify(cams)); } catch (e) {} strip(); badge();
     if (first) local.reduce((p, c) => p.then(() => dbCam(c)), Promise.resolve());
   }, () => {});
-  DB.collection("galerie").onSnapshot(snap => { GALDB = snap.docs.filter(x => x.exists).map(x => Object.assign({id: x.id}, x.data())); galSync(); }, () => {});
+  DB.collection(COLP + "galerie").onSnapshot(snap => { GALDB = snap.docs.filter(x => x.exists).map(x => Object.assign({id: x.id}, x.data())); galSync(); }, () => {});
 } catch (e) {} })();
 
 // ---------- galerie : rendus Blender et Krea, rangés par caméra
@@ -2987,7 +2996,7 @@ $("bOk").onclick = async () => {
   const parts = []; let cur = [];
   lines.forEach(l => { if ((cur.join("\n") + l).length > 3500) { parts.push(cur); cur = []; } cur.push(l); }); parts.push(cur);
   try { const anchor = await CM.anchorFor($("title"));
-    for (let i = 0; i < parts.length; i++) await CM.sendToClaude({anchor, text: "Demande de rendus en lot (visionneuse) : " + lines.length + " image(s)" + (parts.length > 1 ? " — partie " + (i + 1) + "/" + parts.length : "") + "\n" + parts[i].join("\n") + (note && i === parts.length - 1 ? "\nRemarque : " + note : "")});
+    for (let i = 0; i < parts.length; i++) await CM.sendToClaude({anchor, text: ctxT("Demande de rendus en lot (visionneuse) : " + lines.length + " image(s)" + (parts.length > 1 ? " — partie " + (i + 1) + "/" + parts.length : "") + "\n" + parts[i].join("\n") + (note && i === parts.length - 1 ? "\nRemarque : " + note : ""))});
     cams.filter(c => BT.cams.has(c.id)).forEach(c => c.sent = true); saveCams(cams.filter(c => BT.cams.has(c.id))); $("btNote").value = ""; closeSheets();
     toast("Demande envoyée : " + lines.length + " image(s). Elles arriveront dans la Galerie."); }
   catch (e) { toast(e && e.code === "consent_required" ? "Autorisez la page à commenter, puis réessayez." : "L'envoi a échoué (" + (e && e.code || "erreur") + ")."); } };
@@ -3019,6 +3028,16 @@ function micToggle(ta){ if (!DICT) return;
   d.onState(({state, reason}) => { micDraw(); if (state === "idle" && reason === "unavailable") micOff(); });
 })();
 function micStop(){ if (DICT && DICT.active()) DICT.stop().catch(() => {}); }
+
+// ---------- Atelier 3D : changer de projet
+if (PJ && window.PROJETS) { document.body.classList.add("atelier");
+  $("title").addEventListener("click", () => { const L = $("pjList"); L.innerHTML = "";
+    window.PROJETS.forEach(p => { const b = document.createElement("button"), t = document.createElement("b"), sm = document.createElement("small");
+      t.textContent = p.nom || p.id; sm.textContent = [p.phase ? "phase " + p.phase : null, p.date ? "mis à jour le " + new Date(p.date).toLocaleDateString("fr-BE") : null].filter(Boolean).join(" · ");
+      b.append(t, sm); b.className = p.id === PJ.id ? "on" : ""; b.onclick = () => { if (p.id === PJ.id) { closeSheets(); return; }
+        try { localStorage.setItem("atelier:dernier", p.id); } catch (e) {} location.hash = p.id; location.reload(); }; L.appendChild(b); });
+    openSheet($("mProj")); });
+  addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h && h !== PJ.id && window.PROJETS.some(p => p.id === h)) location.reload(); }); }
 
 // ---------- mise en page : la 3D reste visible au-dessus du panneau ouvert (téléphone surtout)
 function layout(){ const H = innerHeight, vis = el => el && !el.hidden && getComputedStyle(el).display !== "none";
@@ -3075,7 +3094,7 @@ $("kOk").onclick = async () => { const c = curCam(); if (!c) return;
     "soleil=" + (SUN.real ? sunMoment() : "ambiance"), "cadre=" + (c.ar || 1.6).toFixed(3), v ? "version=" + v : null].filter(Boolean).join("; ");
   const note = $("kNote").value.trim();
   const txt = "Demande de rendu Krea (visionneuse) :\nK. [krea:cam:" + c.pos.map(x => (+x).toFixed(2)).join(",") + ">" + c.target.map(x => (+x).toFixed(2)).join(",") + "|" + c.lens + "mm] " + prm + (note ? "\nRemarque : " + note : "");
-  try { const anchor = await CM.anchorFor($("title")); await CM.sendToClaude({anchor, text: txt}); c.sent = true; saveCams(c); $("kNote").value = ""; closeSheets();
+  try { const anchor = await CM.anchorFor($("title")); await CM.sendToClaude({anchor, text: ctxT(txt)}); c.sent = true; saveCams(c); $("kNote").value = ""; closeSheets();
     toast("Demande envoyée. Le rendu arrivera dans la conversation et sous cette caméra."); }
   catch (e) { toast(e && e.code === "consent_required" ? "Autorisez la page à commenter, puis réessayez." : "L'envoi a échoué (" + (e && e.code || "erreur") + ")."); } };
 
@@ -3086,6 +3105,56 @@ resize();
 </body>
 </html>
 """
+
+ATELIER_BOOT = """<div id="boot" style="position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font:15px/1.5 system-ui;background:light-dark(#eef1f3,#14171b);color:light-dark(#1d2329,#e6e9ec)"><div><b style="font-size:18px">Atelier 3D</b><p id="bootMsg">Chargement du projet…</p></div></div>
+<script>
+(async () => {
+  const msg = t => { document.getElementById("bootMsg").textContent = t; };
+  const runJS = t => { const s = document.createElement("script"); s.textContent = t; document.head.appendChild(s); };
+  let db = null; try { db = await (window.claude && window.claude.use ? window.claude.use("db") : null); } catch (e) {}
+  if (!db) { msg("L'Atelier s'ouvre sur claude.ai, connecté à votre compte."); return; }
+  let P = [];
+  try { const snap = await Promise.race([db.collection("projets").get(), new Promise((_, no) => setTimeout(() => no("lent"), 12000))]);
+    P = snap.docs.filter(d => d.exists).map(d => Object.assign({id: d.id}, d.data())).sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))); }
+  catch (e) { msg("La liste des projets ne répond pas pour l'instant. Rouvrez la page dans un moment."); return; }
+  if (!P.length) { msg("Aucun projet pour l'instant. Envoyez-moi les plans d'un projet dans une conversation : je l'ajoute ici."); return; }
+  let id = location.hash.slice(1); try { id = id || localStorage.getItem("atelier:dernier") || ""; } catch (e) {}
+  const pj = P.find(p => p.id === id) || P[0]; try { localStorage.setItem("atelier:dernier", pj.id); } catch (e) {}
+  window.PROJETS = P.map(p => ({id: p.id, nom: p.nom, phase: p.phase, date: p.date})); window.PROJET = {id: pj.id, nom: pj.nom || pj.id};
+  document.title = (pj.titre || pj.nom || "Projet") + " — Atelier 3D"; document.getElementById("title").textContent = pj.titre || pj.nom || "Projet";
+  try { for (const [i, a] of (pj.scripts || []).entries()) { msg("Chargement de « " + (pj.nom || pj.id) + " »… " + (i + 1) + "/" + pj.scripts.length);
+      const r = await fetch("/_blob/" + a); if (!r.ok) throw new Error(a); runJS(await r.text()); } }
+  catch (e) { msg("Un fichier du projet manque (" + e.message + "). Dites-le-moi dans la conversation."); return; }
+  if (!window.MODEL_B64) { msg("La maquette de ce projet n'est pas encore là."); return; }
+  runJS(document.getElementById("app").textContent); document.getElementById("boot").remove();
+})();
+</script>"""
+
+def atelier_html(html):
+    """Visionneuse en mode Atelier : les données du projet choisi sont chargées depuis la base et les fichiers de l'artifact."""
+    for f in ("sheets", "questions", "variants", "model", "extras"):
+        html = html.replace(f'<script src="{f}.js"></script>\n', "", 1)
+    i = html.rindex("<script>\n{"); j = html.rindex("</script>")
+    return html[:i] + ATELIER_BOOT + '\n<script type="text/plain" id="app">\n' + html[i + len("<script>\n"):j] + "</script>" + html[j + len("</script>"):]
+
+def cmd_atelier(a):
+    """Atelier 3D : prépare un projet pour l'appli unique.
+    1. viewer … --out vis (comme d'habitude) ; 2. upload_asset de vis/*.js sauf variants.js → map.json {"model.js": "<opaque_id>", …} ;
+    3. atelier --vis vis --map map.json → réécrit variants.js (versions) : upload, ajoute son id à map.json ;
+    4. atelier --vis vis --map map.json --id … --nom … → la fiche à écrire (db_write set projets/<id>)."""
+    m = json.load(open(a.map)) if os.path.exists(a.map) else {}
+    vj = os.path.join(a.vis, "variants.js"); txt = open(vj).read()
+    for k, v in m.items():
+        if k.startswith("model_") and k.endswith(".js"): txt = txt.replace(f'"file": "{k}"', f'"file": "/_blob/{v}"')
+    if "variants.js" not in m:
+        out = os.path.join(a.vis, "variants_atelier.js"); open(out, "w").write(txt)
+        print(json.dumps({"etape": "téléverse ce fichier sous le nom variants.js, ajoute son id à map.json sous \"variants.js\", puis relance", "fichier": out}, ensure_ascii=False)); return
+    order = [m[f] for f in ("sheets.js", "questions.js", "variants.js", "model.js", "extras.js") if f in m]
+    from datetime import datetime
+    doc = {"nom": a.nom, "titre": a.titre or a.nom, "phase": a.phase or "", "date": datetime.now().strftime("%Y-%m-%dT%H:%M"), "scripts": order,
+           "fichiers": m}
+    print(json.dumps({"db_write": {"op": "set", "path": f"projets/{a.id}", "data": doc},
+                      "note": "les caméras et la galerie du projet vont dans projets/<id>/cameras et projets/<id>/galerie"}, ensure_ascii=False, indent=1))
 
 def slim_glb(data):
     """Allège le GLB pour la visionneuse (téléphone) : sans normales (ombrage à facettes recalculé par la visionneuse,
@@ -3219,7 +3288,8 @@ def cmd_viewer(a):
     open(os.path.join(a.out, "extras.js"), "w").write("".join(f"window.{k}=" + json.dumps(v, ensure_ascii=False).replace("<", "\\u003c") + ";\n" for k, v in ex.items()) or "\n")
     qs = json.load(open(a.questions)) if a.questions and os.path.exists(a.questions) else []
     open(os.path.join(a.out, "questions.js"), "w").write("window.QUESTIONS=" + json.dumps(qs, ensure_ascii=False).replace("<", "\\u003c") + ";\n")
-    open(os.path.join(a.out, "index.html"), "w").write(VIEWER_HTML.replace("__TITLE__", t))
+    html_ = VIEWER_HTML.replace("__TITLE__", t)
+    open(os.path.join(a.out, "index.html"), "w").write(atelier_html(html_) if getattr(a, "atelier", False) else html_)
     print(json.dumps({"index": os.path.join(a.out, "index.html"), "model": os.path.join(a.out, "model.js"),
                       "taille_mo": round(len(b64) / 1e6, 1)}))
 
@@ -3598,6 +3668,7 @@ def main():
     p.add_argument("--questions", help="questions.json : [{id, title, text, at:[x,y,z] (maquette), view, plan:{sheet, x, y} (dessin)}]")
     p.add_argument("--config", help="config.json du projet : nord réel (geo) pour la boussole et le soleil")
     p.add_argument("--cameras", help="cameras_rendu.json : caméras déjà posées, gardées d'une publication à l'autre")
+    p.add_argument("--atelier", action="store_true", help="page de l'Atelier 3D (appli unique) au lieu d'une visionneuse de projet")
     p.add_argument("--galerie", help="galerie.json embarquée (essai sans base) : [{file, kind: blender|krea, cam, camName, title, version, date}]")
     p.add_argument("--renders", help="renders.json : [{file, title, cam:{id, name, pos, target, lens, ar, photo}}] rendus Krea à montrer sous leur caméra")
     p = sp.add_parser("pack"); p.add_argument("config"); p.add_argument("--out", default="sauvegarde")
@@ -3613,8 +3684,10 @@ def main():
     p.add_argument("--reperes", help="reperes.json (pour resoudre avec des id)"); p.add_argument("--paires", help='paires.json : [{"id": 3, "px": [812, 455]}, {"xyz": [x, y, z], "px": [...]}]')
     p.add_argument("--cam", help="caméra approchée pour reperes : x,y,z,tx,ty,tz[,focale]"); p.add_argument("--size", default="1200x800")
     p.add_argument("--lens", type=float, help="focale connue (équivalent largeur 36 mm)"); p.add_argument("--name", default="photo"); p.add_argument("--photo-index", type=int)
+    p = sp.add_parser("atelier", help="Atelier 3D : préparer la fiche d'un projet (fichiers téléversés → projets/<id>)")
+    p.add_argument("--vis", required=True); p.add_argument("--map", required=True); p.add_argument("--id"); p.add_argument("--nom"); p.add_argument("--titre"); p.add_argument("--phase")
     a = ap.parse_args()
-    {"inspect": cmd_inspect, "pdf2dxf": cmd_pdf2dxf, "build": cmd_build, "blender": cmd_blender, "viewer": cmd_viewer, "cams": cmd_cams, "krea": cmd_krea, "calage": cmd_calage, "pack": cmd_pack, "unpack": cmd_unpack}[a.cmd](a)
+    {"inspect": cmd_inspect, "pdf2dxf": cmd_pdf2dxf, "build": cmd_build, "blender": cmd_blender, "viewer": cmd_viewer, "cams": cmd_cams, "krea": cmd_krea, "calage": cmd_calage, "atelier": cmd_atelier, "pack": cmd_pack, "unpack": cmd_unpack}[a.cmd](a)
 
 if __name__ == "__main__":
     main()

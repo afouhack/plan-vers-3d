@@ -22,6 +22,7 @@ Tout passe par un seul script, `plan3d.py`, dans le dépôt GitHub privé `afouh
 
 | Fiche | À lire |
 |---|---|
+| `docs/atelier.md` | **avant toute publication de maquette** : tous les projets vivent dans une seule appli, l'Atelier 3D ; ajouter ou mettre à jour un projet, caméras et galerie par projet |
 | `docs/demarrage.md` | au démarrage : lecture du plan, photos, fiche de départ, liste de matériaux du client, relevé Street View, **nord réel** |
 | `docs/config.md` | avant d'écrire ou de corriger `config.json` : formats DWG/PDF, inspection, hauteurs, toutes les clés (murs, baies, toits, abords, matériaux, textures), lecture des façades, rives et angles |
 | `docs/phases.md` | avant la première phase : contrôles, planches, visionneuse, questions, traitement des commentaires, corrections fréquentes |
@@ -40,7 +41,7 @@ Appelle `add_repo` (owner `afouhack`, repo `plan-vers-3d`, access `read`), clone
 
 1. **Le plan arrive** → `inspect` (lis `docs/demarrage.md` et `docs/config.md`). Message court : niveaux, emprise, calques des murs et des baies, façades et coupes trouvées, échelle, **nord** (flèche du DXF, à vérifier sur Maps). Demande des photos (existant ou terrain nu). Envoie la fiche de départ (✅ lu dans le DXF / 🟡 par défaut / ❓ manquant). Ne bloque pas : commence la config.
 2. **`build --phase plan`** → `analyse_plans.png`. Fais valider la lecture du plan avant toute 3D.
-3. **`--phase murs`**, puis **`--phase toit`**, puis **`--phase abords`** (lis `docs/phases.md`). À chaque fois : contrôles `[OK]/[ATTENTION]/[ERREUR]`, auto-revue sur `comparaison_<vue>_*.png`, visionneuse publiée (même slug d'une phase à l'autre), questions dans la visionneuse, **attente de sa validation**. Ses commentaires arrivent groupés : traite-les ensemble, relance la phase une fois, réponds dans chaque fil.
+3. **`--phase murs`**, puis **`--phase toit`**, puis **`--phase abords`** (lis `docs/phases.md`). À chaque fois : contrôles `[OK]/[ATTENTION]/[ERREUR]`, auto-revue sur `comparaison_<vue>_*.png`, maquette publiée dans l'**Atelier 3D** (`docs/atelier.md`, pas de nouvelle visionneuse), questions dans la visionneuse, **attente de sa validation**. Ses commentaires arrivent groupés : traite-les ensemble, relance la phase une fois, réponds dans chaque fil.
 4. **Sauvegarde** à la fin de chaque phase validée (`docs/versions-sauvegarde.md`).
 5. **Final** : `build config.json` → FBX/DAE/GLB/OBJ, livraison et rendus (`docs/rendus.md`).
 
@@ -55,7 +56,7 @@ python3 plan3d.py calage grille|reperes|resoudre …   # caler une caméra sur u
 
 ## 3. Ce que la visionneuse envoie
 
-Les commentaires de l'utilisateur arrivent comme commentaires sur l'artifact (read_comments), une ligne chacun :
+Les commentaires de l'utilisateur arrivent comme commentaires sur l'artifact (read_comments), une ligne chacun ; depuis l'Atelier, chaque message commence par `[projet:<id> — <nom>]` :
 - `[pt:x,y,z|objet]` : un point de la maquette ; `[plan:k:X,Y (planche)]` : un point d'une planche ou d'une photo ; `[réponse question n]` ;
 - `C1. [cam:…|28mm]` : une caméra de rendu (`plan3d.py cams`). Les caméras sont aussi gardées dans la base de la visionneuse : `db_list cameras` (`docs/rendus.md` §10) ;
 - `K. [krea:cam:…] mode=…; ambiance=…; soleil=…` : **une demande de rendu Krea**, à traiter tout de suite selon `docs/rendus.md` §8.
