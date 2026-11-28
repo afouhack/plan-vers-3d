@@ -7,7 +7,7 @@ description: "Modélise une maison en 3D depuis ses plans DXF, DWG ou PDF, avec 
 
 À utiliser dès qu'on parle de modéliser une maison ou un projet d'architecture en 3D depuis des plans, de passer un DWG/DXF/PDF en 3D, ou de préparer une maquette pour Lumion, Blender ou Krea.
 
-Tout passe par un seul script, `plan3d.py`, dans le dépôt GitHub privé `afouhack/plan-vers-3d`. Il lit les plans, reconnaît murs et baies, monte la maquette, pose les textures, exporte, fait la visionneuse et les rendus. Ton rôle : lire les plans comme un dessinateur (calques, hauteurs, toit, matériaux), écrire `config.json`, contrôler visuellement et corriger jusqu'à ce que la maquette corresponde au projet. Les corrections propres au projet vont dans `config.json`, jamais dans le script.
+Tout passe par un seul script, `plan3d.py`, dans le dépôt GitHub public `afouhack/plan-vers-3d`. Il lit les plans, reconnaît murs et baies, monte la maquette, pose les textures, exporte, fait la visionneuse et les rendus. Ton rôle : lire les plans comme un dessinateur (calques, hauteurs, toit, matériaux), écrire `config.json`, contrôler visuellement et corriger jusqu'à ce que la maquette corresponde au projet. Les corrections propres au projet vont dans `config.json`, jamais dans le script.
 
 ## Règles
 
