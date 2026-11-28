@@ -2254,6 +2254,12 @@ body.split #stage{bottom:calc(50% + var(--tb) / 2 + env(safe-area-inset-bottom) 
 #compass{position:fixed;z-index:5;top:calc(8px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border-radius:50%;background:var(--bar);border:1px solid var(--line);padding:0;cursor:pointer;color:var(--ink)}
 #compass svg{width:100%;height:100%;display:block}#compass .n{fill:var(--acc)}
 [hidden]{display:none!important}
+#calMk .pm{position:absolute;transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;border:2px solid #fff;font:700 11px/18px system-ui;color:#fff;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+#calMk .pm.m{background:#2f6fd6}#calMk .pm.p{background:#e8891a;border-radius:4px}#calMk .pm.wait{animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.35}}
+#loupe{position:fixed;z-index:40;width:128px;height:128px;border-radius:50%;border:3px solid #fff;box-shadow:0 4px 16px rgba(0,0,0,.45);overflow:hidden;pointer-events:none;background:#000 no-repeat}
+#loupe div{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid #e8891a;border-radius:50%}
+#loupe div::before,#loupe div::after{content:"";position:absolute;background:#e8891a}#loupe div::before{left:9px;top:-8px;width:2px;height:34px}#loupe div::after{top:9px;left:-8px;height:2px;width:34px}@media(prefers-reduced-motion:reduce){#calMk .pm.wait{animation:none}}
 body.krea #camBar,body.krea #sunBar{display:none}
 #mKrea{max-height:58vh}
 #frameImg{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;opacity:.5;display:none}
@@ -2267,7 +2273,7 @@ body.krea #camBar,body.krea #sunBar{display:none}
 </head>
 <body>
 <div id="stage"></div>
-<div id="frameG" hidden><img id="frameImg" alt=""><span id="frameT">Cadre du rendu (16:10)</span></div>
+<div id="frameG" hidden><img id="frameImg" alt=""><span id="frameT">Cadre du rendu (16:10)</span><div id="calMk"></div></div><div id="loupe" hidden><div></div></div>
 <button id="bSun" aria-label="Soleil">☀</button>
 <div id="sunBar" hidden>
   <div class="row"><input type="date" id="sunDate" aria-label="Date"><button id="sunNow">Maintenant</button><button id="sunNeutral" title="Revenir à la lumière neutre">Neutre</button><button id="sunClose" aria-label="Fermer">✕</button></div>
@@ -2315,9 +2321,11 @@ body.krea #camBar,body.krea #sunBar{display:none}
 <div id="camBar" hidden>
   <div class="row"><input id="cName" placeholder="Nom de la vue" style="flex:1;min-height:42px;padding:0 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:16px;background:transparent;color:inherit">
     <button id="cEye" title="Caméra à 1,60 m, horizontale">👁 1,60 m</button><button id="cFree" aria-label="Fermer la caméra">✕</button></div>
-  <div class="row"><span class="lbl"><b id="cLv">28</b> mm</span><input type="range" id="cLens" min="14" max="85" value="28" aria-label="Focale"></div>
+  <div class="row"><span class="lbl"><b id="cLv">28</b> mm</span><input type="range" id="cLens" min="12" max="100" step="0.5" value="28" aria-label="Focale"></div>
   <div class="row" id="ovRow" hidden><span class="lbl">3D</span><input type="range" id="ovR" min="0" max="100" value="50" aria-label="Fondu"><span class="lbl" id="ovLbl">Photo</span></div>
   <div class="row" id="rRow" hidden style="overflow-x:auto;scrollbar-width:none"></div>
+  <div class="row" id="calRow" hidden><button id="pAdd" style="flex:1">📍 Point</button><button id="pFit" style="flex:1">🎯 Ajuster</button><button id="pUndo" aria-label="Retirer le dernier point">↶</button><button id="pClr" aria-label="Effacer tous les points">Effacer</button></div>
+  <div class="lbl" id="calInfo" hidden style="margin-top:4px;white-space:normal;opacity:.8"></div>
   <div class="row"><button id="cSave" class="pri" style="flex:1">Enregistrer</button><button id="cKrea" style="flex:1">✨ Rendu Krea</button><button id="cDel" aria-label="Supprimer la caméra">🗑</button></div></div>
 <nav id="tb" aria-label="Outils">
   <button id="bViews"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>Vues</button>
@@ -2598,7 +2606,7 @@ function frameBox(){ const r = $("stage").getBoundingClientRect(), hm = r.height
 function setLens(mm){ const {r, w} = frameBox(), th = 18 / mm, tv = th / ((r.width / r.height) * (w / r.width));
   cam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tv)); cam.updateProjectionMatrix(); dirty = true; }
 function placeFrame(){ const f = $("frameG"); if (f.hidden) return; const {r, w, h} = frameBox();
-  f.style.width = w + "px"; f.style.height = h + "px"; f.style.top = (r.top + r.height / 2) + "px"; f.style.left = (r.left + r.width / 2) + "px"; setLens(+$("cLens").value); }
+  f.style.width = w + "px"; f.style.height = h + "px"; f.style.top = (r.top + r.height / 2) + "px"; f.style.left = (r.left + r.width / 2) + "px"; setLens(lensNow); }
 function showFrame(on){ const f = $("frameG"); f.hidden = !on; document.body.classList.toggle("camon", on); if (typeof layout === "function") layout();
   if (!on) { cam.fov = 40; cam.updateProjectionMatrix(); dirty = true; return; } setLens(28); const {r, w, h} = frameBox();
   $("frameT").textContent = Math.abs(frameAR - 1.6) < 0.01 ? "Cadre du rendu (16:10)" : "Cadre de la photo";
@@ -2632,8 +2640,9 @@ function strip(){ const st = $("camStrip"); st.innerHTML = "";
   const add = document.createElement("button"); add.className = "add"; add.textContent = cams.length ? "＋" : "＋ Caméra de rendu"; add.setAttribute("aria-label", "Nouvelle caméra"); add.onclick = newCam; st.appendChild(add); }
 function camBar(on, c){ $("camBar").hidden = !on; $("tb").style.visibility = on ? "hidden" : ""; if (typeof layout === "function") setTimeout(layout, 0); if (!on) return;
   $("cName").value = c ? c.name || "" : ""; $("cDel").style.display = c ? "" : "none"; $("cSave").textContent = calibK != null ? "Valider le calage" : c ? "Mettre à jour" : "Enregistrer";
-  if (typeof rendersRow === "function") rendersRow(c); }
-function useLens(mm){ $("cLens").value = mm; $("cLv").textContent = Math.round(mm); setLens(mm); }
+  if (typeof rendersRow === "function") rendersRow(c); if (typeof calUI === "function") calUI(); }
+var lensNow = 28; function camLensNow(){ return lensNow; }
+function useLens(mm){ lensNow = mm; $("cLens").value = mm; $("cLv").textContent = Math.round(mm); setLens(mm); }
 function newCam(){ closeSheets();
   // repart de la vue actuelle : même position et même focale que la caméra affichée (depuis la vue libre : focale de la dernière caméra, sinon 28 mm)
   const last = cams.length ? cams[cams.length - 1].lens : 28;
@@ -2643,14 +2652,14 @@ function newCam(){ closeSheets();
 function openCam(id){ const c = cams.find(x => x.id === id); if (!c) return; closeSheets(); camEdit = {id}; calibK = null;
   frameAR = c.ar || 1.6; showFrame(true); useLens(c.lens); fly(M(...c.pos), M(...c.target)); camBar(true, c); strip();
   setOverlay(c.photo != null && SH[c.photo] ? SH[c.photo].src : null, "Photo"); }
-function freeView(){ camEdit = null; calibK = null; frameAR = 1.6; setOverlay(null); showFrame(false); camBar(false); strip(); }
+function freeView(){ camEdit = null; calibK = null; ptMode = 0; controls.enabled = true; controls.maxPolarAngle = Math.PI * 0.5; frameAR = 1.6; setOverlay(null); showFrame(false); camBar(false); strip(); }
 $("cLens").oninput = () => useLens(+$("cLens").value);
 $("cEye").onclick = () => { const g = groundY(), d = controls.target.clone().sub(cam.position); d.y = 0; if (d.length() < 0.1) d.set(0, 0, -1);
   const pos = cam.position.clone(); pos.y = g + 1.6; const tgt = pos.clone().add(d.setLength(Math.max(8, d.length()))); tgt.y = g + 1.6; fly(pos, tgt); };
-$("cSave").onclick = () => { const data = {pos: toModel(cam.position), target: toModel(controls.target), lens: +(+$("cLens").value).toFixed(0), name: $("cName").value.trim()};
+$("cSave").onclick = () => { const data = {pos: toModel(cam.position), target: toModel(controls.target), lens: +camLensNow().toFixed(1), name: $("cName").value.trim()};
   if (camEdit && camEdit.id) { Object.assign(cams.find(x => x.id === camEdit.id), data, {sent: false}); toast("Caméra mise à jour."); }
   else { const id = "c" + Date.now(); if (!data.name) data.name = "Vue " + (cams.length + 1); cams.push(Object.assign({id, sent: false}, data)); camEdit = {id}; toast("Caméra enregistrée. Elle partira avec le bouton Envoyer."); }
-  const cc = cams.find(x => x.id === camEdit.id); cc.ar = frameAR; const wasCalib = calibK != null; if (wasCalib) { cc.photo = calibK; calibK = null; }
+  const cc = cams.find(x => x.id === camEdit.id); cc.ar = frameAR; const wasCalib = calibK != null; if (wasCalib) { cc.photo = calibK; cc.pts = calPts.filter(q => q.p); calibK = null; ptMode = 0; }
   saveCams(); camBar(true, cc); if (wasCalib) { toast("Calage enregistré."); openKrea("photo"); } };
 $("cDel").onclick = () => { if (!camEdit || !camEdit.id) return; cams = cams.filter(x => x.id !== camEdit.id); saveCams(); freeView(); toast("Caméra supprimée."); };
 $("cFree").onclick = freeView;
@@ -2670,7 +2679,7 @@ const RENDERS = window.RENDERS || [];
 RENDERS.forEach(r => { if (r.cam && r.cam.id && !cams.some(x => x.id === r.cam.id)) cams.push(Object.assign({sent: true}, r.cam)); }); strip();
 function rendersRow(c){ const row = $("rRow"); row.innerHTML = ""; const rs = c ? RENDERS.filter(r => r.cam && r.cam.id === c.id) : [];
   row.hidden = !rs.length; if (!rs.length) return;
-  rs.forEach((r, i) => { const b = document.createElement("button"); b.textContent = "✨ " + (r.title || "Rendu " + (i + 1)); b.style.flex = "1";
+  rs.forEach((r, i) => { const b = document.createElement("button"); b.textContent = "✨ Krea · " + (r.title || "rendu " + (i + 1)); b.style.flex = "1";
     b.onclick = () => { const on = b.classList.toggle("on"); row.querySelectorAll("button").forEach(x => { if (x !== b) x.classList.remove("on"); });
       if (on) { $("ovR").value = 100; setOverlay(r.src, "Krea"); } else setOverlay(c.photo != null && SH[c.photo] ? SH[c.photo].src : null, "Photo"); };
     row.appendChild(b); }); }
@@ -2731,6 +2740,94 @@ function compass(){ const a = controls.target.clone(), b = a.clone().add(NV.clon
 $("compass").onclick = () => { const f = (n, a) => n + " : " + DIR_(a); toast(GEO ? "La façade avant regarde vers le " + DIR_(180 + NORD) + ", l'arrière vers le " + DIR_(NORD) +
   ", la gauche vers le " + DIR_(270 + NORD) + ", la droite vers le " + DIR_(90 + NORD) + "." : "Nord du projet pas encore renseigné : la flèche montre le haut du plan."); };
 
+// ---------- calage automatique sur une photo : paires de points maquette ↔ photo → position, angle et focale
+var calPts = [], ptMode = 0;   // ptMode 1 : on attend le point sur la maquette ; 2 : le même point sur la photo
+function calUI(){ const on = calibK != null; $("calRow").hidden = !on; $("calInfo").hidden = !on; if (on) $("rRow").hidden = true; if (!on) { $("calMk").innerHTML = ""; return; }
+  const n = calPts.filter(q => q.p).length; $("pFit").disabled = n < 4; $("pUndo").disabled = !calPts.length; $("pClr").disabled = !calPts.length;
+  $("pAdd").classList.toggle("on", ptMode > 0); $("pAdd").textContent = ptMode === 1 ? "📍 Sur la maquette…" : ptMode === 2 ? "📍 Sur la photo…" : "📍 Point " + (n + 1);
+  if (!$("calInfo").dataset.keep) $("calInfo").textContent = n < 4 ? "Points : " + n + "/4 minimum (6 c'est mieux). Prenez des angles de murs, bas de porte, égout, faîte, coins de trottoir ou de voisins, bien répartis."
+    : n + " points. « 🎯 Ajuster » calcule la caméra ; vous pouvez encore retoucher à la main."; }
+function frameUV(ev){ const r = $("frameG").getBoundingClientRect(); return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height]; }
+function sceneUV(v){ const p = v.clone().project(cam), rs = renderer.domElement.getBoundingClientRect(), rf = $("frameG").getBoundingClientRect();
+  return [((p.x + 1) / 2 * rs.width + rs.left - rf.left) / rf.width, ((1 - p.y) / 2 * rs.height + rs.top - rf.top) / rf.height]; }
+function drawCalMk(){ const box = $("calMk"); if (calibK == null || $("frameG").hidden) { if (box.innerHTML) box.innerHTML = ""; return; } let h = "";
+  calPts.forEach((q, i) => { const a = sceneUV(new THREE.Vector3(...q.m));
+    h += '<div class="pm m" style="left:' + (a[0] * 100).toFixed(2) + '%;top:' + (a[1] * 100).toFixed(2) + '%">' + (i + 1) + '</div>';
+    if (q.p) h += '<div class="pm p" style="left:' + (q.p[0] * 100).toFixed(2) + '%;top:' + (q.p[1] * 100).toFixed(2) + '%">' + (i + 1) + '</div>';
+    else h += ""; });
+  box.innerHTML = h; }
+let calDown = null;
+const LZ = 3, LOFF = 96;   // loupe ×3, affichée au-dessus du doigt
+function loupe(ev){ const L = $("loupe"), uv = frameUV(ev), rf = $("frameG").getBoundingClientRect();
+  L.hidden = false; L.style.left = (ev.clientX - 64) + "px"; L.style.top = (ev.clientY - 64 - LOFF) + "px";
+  L.style.backgroundImage = "url(" + $("frameImg").src + ")"; L.style.backgroundSize = (rf.width * LZ) + "px " + (rf.height * LZ) + "px";
+  L.style.backgroundPosition = (64 - uv[0] * rf.width * LZ) + "px " + (64 - uv[1] * rf.height * LZ) + "px"; }
+renderer.domElement.addEventListener("pointerdown", e => { calDown = ptMode ? {x: e.clientX, y: e.clientY} : null; if (ptMode === 2) { e.stopImmediatePropagation(); loupe(e); } }, true);
+renderer.domElement.addEventListener("pointermove", e => { if (ptMode === 2 && calDown) { e.stopImmediatePropagation(); loupe(e); } }, true);
+renderer.domElement.addEventListener("pointerup", e => { if (!ptMode || !calDown) return; e.stopImmediatePropagation(); $("loupe").hidden = true;
+  if (ptMode === 1 && Math.hypot(e.clientX - calDown.x, e.clientY - calDown.y) > 6) { calDown = null; return; } calDown = null;
+  if (ptMode === 1) { const h = pick(e); if (!h) { toast("Touchez la maquette elle-même."); return; }
+    let pt = h.point.clone();
+    if (h.face) { const g = h.object.geometry.attributes.position; let best = null, bd = 0.35;   // accroche au sommet le plus proche (angle de mur, coin de baie)
+      for (const k of [h.face.a, h.face.b, h.face.c]) { const v = new THREE.Vector3().fromBufferAttribute(g, k).applyMatrix4(h.object.matrixWorld), d = v.distanceTo(h.point); if (d < bd) { bd = d; best = v; } }
+      if (best) pt = best; }
+    calPts.push({m: [pt.x, pt.y, pt.z], p: null}); ptMode = 2; controls.enabled = false; $("ovR").value = 100; $("ovR").oninput();
+    toast("Sur la photo : posez le doigt, glissez avec la loupe jusqu'au même endroit, relâchez."); }
+  else { const uv = frameUV(e); if (uv[0] < 0 || uv[0] > 1 || uv[1] < 0 || uv[1] > 1) { toast("Touchez à l'intérieur du cadre de la photo."); return; }
+    calPts[calPts.length - 1].p = uv; ptMode = 0; controls.enabled = true; $("ovR").value = 50; $("ovR").oninput();
+    const n = calPts.filter(q => q.p).length; toast(n < 4 ? "Point " + n + " enregistré. Encore " + (4 - n) + " au moins." : "Point " + n + " enregistré."); if (n >= 4) fitCam(true); }
+  calUI(); }, true);
+$("pAdd").onclick = () => { if (ptMode) { if (ptMode === 2) calPts.pop(); ptMode = 0; controls.enabled = true; $("ovR").value = 50; $("ovR").oninput(); calUI(); return; }
+  ptMode = 1; $("ovR").value = 20; $("ovR").oninput(); toast("Touchez un angle bien visible sur la maquette."); calUI(); };
+$("pUndo").onclick = () => { calPts.pop(); ptMode = 0; controls.enabled = true; calUI(); };
+$("pClr").onclick = () => { calPts = []; ptMode = 0; controls.enabled = true; calUI(); };
+$("pFit").onclick = () => fitCam(false);
+// caméra sans roulis (comme la visionneuse et Blender) : position, cap, inclinaison, focale ; moindres carrés (Levenberg-Marquardt), plusieurs départs
+var LP = {lens: 28, w: 0.004};
+function camAxes(yaw, pit){ const f = new THREE.Vector3(Math.sin(yaw) * Math.cos(pit), Math.sin(pit), -Math.cos(yaw) * Math.cos(pit));
+  const r = new THREE.Vector3().crossVectors(f, new THREE.Vector3(0, 1, 0)).normalize(), u = new THREE.Vector3().crossVectors(r, f); return {f, r, u}; }
+function resid(x, P){ const [px, py, pz, yaw, pit, ll] = x, {f, r, u} = camAxes(yaw, pit), th = 18 / Math.exp(ll), out = [];
+  for (const q of P) { const d = new THREE.Vector3(q.m[0] - px, q.m[1] - py, q.m[2] - pz), z = d.dot(f);
+    if (z < 0.1) { out.push(5, 5); continue; }
+    out.push((0.5 + 0.5 * d.dot(r) / z / th - q.p[0]) * frameAR, (0.5 - 0.5 * d.dot(u) / z / (th / frameAR) - q.p[1])); }
+  out.push((ll - Math.log(LP.lens)) * LP.w);   // a priori sur la focale : EXIF de la photo, sinon ~28 mm (téléphone)
+  return out; }
+function sse(v){ return v.reduce((a, b) => a + b * b, 0); }
+function solve6(A, b){ const n = 6, M_ = A.map((row, i) => row.concat([b[i]]));
+  for (let c = 0; c < n; c++) { let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M_[r][c]) > Math.abs(M_[p][c])) p = r; [M_[c], M_[p]] = [M_[p], M_[c]];
+    if (Math.abs(M_[c][c]) < 1e-12) return null; for (let r = 0; r < n; r++) if (r !== c) { const k = M_[r][c] / M_[c][c]; for (let j = c; j <= n; j++) M_[r][j] -= k * M_[c][j]; } }
+  return M_.map((row, i) => row[n] / row[i]); }
+function lm(x0, P){ let x = x0.slice(), e = sse(resid(x, P)), lam = 1e-3;
+  for (let it = 0; it < 120; it++) { const r0 = resid(x, P), J = [];
+    for (let k = 0; k < 6; k++) { const h = k < 3 ? 1e-3 * Math.max(1, size * 0.01) : 1e-4, x1 = x.slice(); x1[k] += h; const r1 = resid(x1, P); J.push(r1.map((v, i) => (v - r0[i]) / h)); }
+    const A = [...Array(6)].map((_, i) => [...Array(6)].map((_, j) => J[i].reduce((a, v, t) => a + v * J[j][t], 0))), g = J.map(Ji => Ji.reduce((a, v, t) => a + v * r0[t], 0));
+    let ok = false;
+    for (let tries = 0; tries < 8 && !ok; tries++) { const Ad = A.map((row, i) => row.map((v, j) => i === j ? v * (1 + lam) + 1e-9 : v)), dx = solve6(Ad, g.map(v => -v));
+      if (!dx) { lam *= 10; continue; } const xn = x.map((v, i) => v + dx[i]); xn[5] = Math.max(Math.log(10), Math.min(Math.log(150), xn[5])); xn[4] = Math.max(-1.3, Math.min(1.3, xn[4]));
+      const en = sse(resid(xn, P)); if (en < e) { const gain = e - en; x = xn; e = en; lam = Math.max(1e-7, lam / 3); ok = true; if (gain < 1e-12) it = 999; } else lam *= 8; }
+    if (!ok) break; }
+  return {x, e}; }
+function fitCam(quiet){ const P = calPts.filter(q => q.p); if (P.length < 4) { toast("Il faut au moins 4 points."); return; }
+  const d0 = controls.target.clone().sub(cam.position).normalize(), lens0 = +$("cLens").value, starts = [];
+  starts.push([cam.position.x, cam.position.y, cam.position.z, Math.atan2(d0.x, -d0.z), Math.asin(Math.max(-1, Math.min(1, d0.y))), Math.log(lens0)]);
+  const cen = P.reduce((a, q) => a.add(new THREE.Vector3(...q.m)), new THREE.Vector3()).multiplyScalar(1 / P.length), g = groundY();
+  for (let k = 0; k < 12; k++) for (const R of [size * 0.9, size * 1.6]) for (const lens of [24, 35]) { const a = k / 12 * 2 * Math.PI, pos = new THREE.Vector3(cen.x + R * Math.sin(a), g + 1.6, cen.z - R * Math.cos(a)), dd = cen.clone().sub(pos).normalize();
+    starts.push([pos.x, pos.y, pos.z, Math.atan2(dd.x, -dd.z), Math.asin(dd.y), Math.log(lens)]); }
+  // points tous sur un même plan (une seule façade) : la focale et la distance se confondent
+  const pm = P.map(q => new THREE.Vector3(...q.m)), cov = [0, 1, 2].map(i => [0, 1, 2].map(j => pm.reduce((a, v) => a + (v.getComponent(i) - cen.getComponent(i)) * (v.getComponent(j) - cen.getComponent(j)), 0) / pm.length));
+  const det = cov[0][0] * (cov[1][1] * cov[2][2] - cov[1][2] * cov[2][1]) - cov[0][1] * (cov[1][0] * cov[2][2] - cov[1][2] * cov[2][0]) + cov[0][2] * (cov[1][0] * cov[2][1] - cov[1][1] * cov[2][0]);
+  const tr = cov[0][0] + cov[1][1] + cov[2][2], flat = det < Math.pow(tr / 3, 3) * 0.004, ex = (SH[calibK] || {}).lens;
+  LP = {lens: ex || 28, w: ex ? (flat ? 0.2 : 0.08) : (flat ? 0.05 : 0.004)};
+  if (ex) starts.forEach(x0 => x0[5] = Math.log(ex));
+  let best = null; for (const x0 of starts) { const s_ = lm(x0, P); if (!best || s_.e < best.e) best = s_; }
+  const [px, py, pz, yaw, pit, ll] = best.x, {f} = camAxes(yaw, pit), rf = $("frameG").getBoundingClientRect();
+  const rms = Math.sqrt(best.e / P.length / 2) * rf.height, lens = Math.exp(ll), pos = new THREE.Vector3(px, py, pz);
+  anim = null; cam.position.copy(pos); controls.target.copy(pos.clone().add(f.multiplyScalar(Math.max(3, pos.distanceTo(cen))))); useLens(Math.round(lens)); $("cLv").textContent = Math.round(lens);
+  controls.update(); dirty = true;
+  const msg = "Caméra ajustée : focale " + Math.round(lens) + " mm, hauteur " + (py - g).toFixed(2).replace(".", ",") + " m, écart moyen " + Math.round(rms) + " px" + (rms > 12 ? " : un point est sans doute mal placé, vérifiez les paires." : ".") + (flat ? (ex ? " Points sur un même plan : focale tirée de la photo (" + Math.round(ex) + " mm)." : " Tous les points sont sur un même plan : ajoutez-en sur une autre façade, le faîte ou le sol pour fixer la focale.") : "");
+  $("calInfo").dataset.keep = "1"; $("calInfo").textContent = msg + " Validez si la maquette colle à la photo."; setTimeout(() => { delete $("calInfo").dataset.keep; }, 8000);
+  toast(msg); }
+
 // ---------- mise en page : la 3D reste visible au-dessus du panneau ouvert (téléphone surtout)
 function layout(){ const H = innerHeight, vis = el => el && !el.hidden && getComputedStyle(el).display !== "none";
   const cb = $("camBar"), sb = $("sunBar"), tb = $("tb"), tbTop = tb.style.visibility === "hidden" ? H : tb.getBoundingClientRect().top;
@@ -2771,8 +2868,10 @@ $("kModeP").onclick = () => { K.mode = "photo"; if (K.amb === "soleil") K.amb = 
 $("kPhoto").onchange = () => { K.photo = +$("kPhoto").value; kSync(); };
 $("kCancel").onclick = () => closeSheets();
 $("kCalib").onclick = async () => { const c = curCam(); if (!c || K.photo == null) return; closeSheets(); const L = +$("cLens").value;
-  calibK = K.photo; frameAR = await imgAR(SH[K.photo].src); showFrame(true); useLens(L); $("ovR").value = 50; setOverlay(SH[K.photo].src, "Photo"); camBar(true, c);
-  toast("Tournez, zoomez et réglez la focale jusqu'à ce que la maquette se pose sur la photo, puis « Valider le calage »."); };
+  calibK = K.photo; calPts = (c.photo != null && +c.photo === +K.photo && c.pts) ? c.pts.map(q => ({m: q.m.slice(), p: q.p.slice()})) : []; ptMode = 0;
+  frameAR = await imgAR(SH[K.photo].src); showFrame(true); useLens(L); $("ovR").value = 50; setOverlay(SH[K.photo].src, "Photo"); camBar(true, c);
+  controls.maxPolarAngle = Math.PI * 0.95;   // une photo prise du trottoir regarde souvent un peu vers le haut
+  toast("Calage : touchez « 📍 Point », puis le même angle sur la maquette et sur la photo. Après 4 points, « 🎯 Ajuster » trouve la caméra."); };
 $("kOk").onclick = async () => { const c = curCam(); if (!c) return;
   if (!CM || !CM.sendToClaude) { toast("L'envoi n'est pas disponible ici : ouvrez la page sur claude.ai."); return; }
   try { const can = await CM.canSendToClaude(); if (can !== "available") { toast("L'envoi à Claude n'est pas disponible pour l'instant."); return; } } catch (e) {}
@@ -2785,7 +2884,7 @@ $("kOk").onclick = async () => { const c = curCam(); if (!c) return;
     toast("Demande envoyée. Le rendu arrivera dans la conversation et sous cette caméra."); }
   catch (e) { toast(e && e.code === "consent_required" ? "Autorisez la page à commenter, puis réessayez." : "L'envoi a échoué (" + (e && e.code || "erreur") + ")."); } };
 
-(function loop(){ requestAnimationFrame(loop); if (anim) anim(); controls.update(); renderer.render(scene, cam); compass(); if (dirty || anim) { placeMarks(); dirty = false; } })();
+(function loop(){ requestAnimationFrame(loop); if (anim) anim(); controls.update(); renderer.render(scene, cam); compass(); drawCalMk(); if (dirty || anim) { placeMarks(); dirty = false; } })();
 resize();
 }
 </script>
@@ -2883,11 +2982,15 @@ def cmd_viewer(a):
         from PIL import Image, ImageOps
         import io
         for ph in json.load(open(a.photos)):
-            im = ImageOps.exif_transpose(Image.open(ph["file"])).convert("RGB"); im.thumbnail((2000, 2000))
+            im0 = Image.open(ph["file"]); f35 = None
+            try: f35 = float(im0.getexif().get_ifd(0x8769).get(41989) or 0) or None
+            except Exception: f35 = None
+            im = ImageOps.exif_transpose(im0).convert("RGB"); ar_ = im.width / im.height; im.thumbnail((2000, 2000))
+            lens_w = ph.get("lens") or (round(f35 * 36 / (43.27 * ar_ / math.sqrt(1 + ar_ * ar_)), 1) if f35 else None)
             buf = io.BytesIO(); im.save(buf, "JPEG", quality=84)
             kind = {"terrain": "terrain nu", "existant": "existant"}.get(ph.get("kind"), ph.get("kind") or "photo")
             sheets.append({"name": "Photo " + kind + " — " + ph.get("name", os.path.basename(ph["file"])), "view": ph.get("view"),
-                           "clip": [0, -100, 100, 0], "photo": True,
+                           "clip": [0, -100, 100, 0], "photo": True, **({"lens": lens_w} if lens_w else {}),
                            "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()})
     open(os.path.join(a.out, "sheets.js"), "w").write("window.SHEETS=" + json.dumps(sheets, ensure_ascii=False).replace("<", "\\u003c") + ";\n")
     # nord réel (config.json → geo), rendus Krea reçus, caméras déjà envoyées
