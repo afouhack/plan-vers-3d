@@ -2295,6 +2295,9 @@ body.pan #fabSend,body.camon #fabSend{display:none}
 #lb{position:fixed;inset:0;z-index:35;background:#000;display:flex;flex-direction:column;touch-action:pan-y}
 #lbStage{flex:1;position:relative;overflow:hidden}#lbStage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #lbCmp{position:absolute;inset:0}#lbLine{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 4px #000}
+#annC{position:absolute;touch-action:none;cursor:crosshair}#annBar{padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#111;color:#eee}
+#annBar .row{display:flex;gap:6px;margin-top:4px}#annBar button{flex:1;min-height:42px;border-radius:10px;border:1px solid #444;background:#222;color:#eee;font:600 14px system-ui}#annBar button.on{outline:2px solid #fff}
+#lb.ann #lbBar{display:none}
 #lbBar{padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#111;color:#eee}#lbInfo{font-size:13px;margin-bottom:6px}
 #lbBar .row{display:flex;gap:6px;align-items:center;margin-top:4px}#lbBar .row input{flex:1}#lbBar .row span{font-size:12px}
 #lbBar button{flex:1;min-height:42px;border-radius:10px;border:1px solid #444;background:#222;color:#eee;font:600 13px system-ui}#lbBar button.on{background:var(--acc);border-color:var(--acc)}
@@ -2427,7 +2430,10 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
   <div id="pdfBar" hidden><span id="pdfN">0 image</span><select id="pdfFmt" aria-label="Format"><option value="A3">A3 paysage</option><option value="A4">A4 paysage</option><option value="A4P">A4 portrait</option></select><button id="pdfGo" class="pri">Demander la planche</button><button id="pdfX">Annuler</button></div>
   <div id="galBody"></div><div style="padding:8px 10px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bar)"><button id="galBatch" style="width:100%;border-radius:12px;background:var(--note);border-color:var(--note);color:#fff">🎬 Demander des rendus (plusieurs caméras et versions)</button></div></div>
 <div id="lb" hidden role="dialog" aria-label="Image">
-  <div id="lbStage"><img id="lbA" alt=""><div id="lbCmp" hidden><img id="lbB" alt=""></div><div id="lbLine" hidden></div></div>
+  <div id="lbStage"><img id="lbA" alt=""><div id="lbCmp" hidden><img id="lbB" alt=""></div><div id="lbLine" hidden></div><canvas id="annC" hidden></canvas></div>
+  <div id="annBar" hidden><div class="row"><button data-c="#ff3b30" class="on" aria-label="Rouge" style="color:#ff3b30">●</button><button data-c="#ffd60a" aria-label="Jaune" style="color:#ffd60a">●</button><button data-c="#ffffff" aria-label="Blanc" style="color:#fff">●</button><button id="annT">T Texte</button><button id="annU">↶</button><button id="annClr">Effacer</button></div>
+    <div class="row"><input id="annNote" placeholder="Remarque pour Claude (ex. un arbre ici, enlever la voiture)" style="flex:1;min-height:42px;border-radius:10px;border:1px solid #444;background:#1b1b1b;color:#eee;padding:0 10px;font:15px system-ui"></div>
+    <div class="row"><button id="annSend" style="background:var(--note);border-color:var(--note)">Envoyer à Claude</button><button id="annX">Annuler</button></div></div>
   <div id="lbBar"><div id="lbInfo"></div>
     <div class="row" id="lbCmpRow" hidden><span>Blender</span><input type="range" id="lbR" min="0" max="100" value="50" aria-label="Comparer"><span>Krea</span></div>
     <div class="row"><button id="lbPrev" aria-label="Précédente">◀</button><button id="lbCmpB">Comparer</button><button id="lbCam">Voir en 3D</button><button id="lbNext" aria-label="Suivante">▶</button><button id="lbX" aria-label="Fermer">✕</button></div>
@@ -3189,6 +3195,41 @@ function shotView(){ renderer.render(scene, cam); const cv = renderer.domElement
     c2.width = Math.round(r.width * k); c2.height = Math.round(r.height * k); c2.getContext("2d").drawImage(cv, (r.left - rc.left) * k, (r.top - rc.top) * k, c2.width, c2.height, 0, 0, c2.width, c2.height); src = c2; }
   return new Promise(res => src.toBlob(b => res(b), "image/png")); }
 $("tShot").onclick = async () => { closeSheets(); const b = await shotView(); if (b) saveFile(slug_(PJ ? PJ.nom : document.title) + "_vue_" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + ".png", b); };
+
+// ---------- annoter une image : dessin au doigt + textes, envoyé à Claude
+var ANN = null, ASSETS = null; (async () => { try { ASSETS = await window.claude?.use?.("assets"); } catch (e) {} })();
+function annRect(){ const im = $("lbA"), st = $("lbStage").getBoundingClientRect(), r = Math.min(st.width / im.naturalWidth, st.height / im.naturalHeight), w = im.naturalWidth * r, h = im.naturalHeight * r;
+  return {x: (st.width - w) / 2, y: (st.height - h) / 2, w, h}; }
+function annDraw(){ const c = $("annC"), g = c.getContext("2d"); g.clearRect(0, 0, c.width, c.height); const R = c.width;
+  ANN.items.forEach(it => { g.strokeStyle = g.fillStyle = it.c; g.lineWidth = R * 0.006; g.lineCap = g.lineJoin = "round";
+    if (it.t) { g.font = "700 " + Math.round(R * 0.03) + "px system-ui"; g.lineWidth = R * 0.004; g.strokeStyle = "rgba(0,0,0,.7)"; g.strokeText(it.t, it.p[0] * c.width, it.p[1] * c.height); g.fillText(it.t, it.p[0] * c.width, it.p[1] * c.height); return; }
+    g.beginPath(); it.p.forEach((q, i) => i ? g.lineTo(q[0] * c.width, q[1] * c.height) : g.moveTo(q[0] * c.width, q[1] * c.height)); g.stroke(); }); }
+function annOpen(){ const g = lbList[lbI]; if (!g) return; lbCmpOn = false; lbShow(); ANN = {g, items: [], c: "#ff3b30", text: false}; $("lb").classList.add("ann"); $("annBar").hidden = false;
+  const c = $("annC"), r = annRect(), dpr = Math.min(2, devicePixelRatio || 1); c.hidden = false; c.style.left = r.x + "px"; c.style.top = r.y + "px"; c.style.width = r.w + "px"; c.style.height = r.h + "px";
+  c.width = Math.round(r.w * dpr); c.height = Math.round(r.h * dpr); annDraw(); toast("Dessinez au doigt sur l'image. « T » pour écrire un mot."); }
+function annClose(){ ANN = null; $("lb").classList.remove("ann"); $("annBar").hidden = true; $("annC").hidden = true; $("annNote").value = ""; }
+$("lbAnn").onclick = annOpen; $("annX").onclick = annClose;
+document.querySelectorAll("#annBar button[data-c]").forEach(b => b.onclick = () => { ANN.c = b.dataset.c; document.querySelectorAll("#annBar button[data-c]").forEach(x => x.classList.toggle("on", x === b)); });
+$("annT").onclick = () => { ANN.text = !ANN.text; $("annT").classList.toggle("on", ANN.text); if (ANN.text) toast("Touchez l'endroit où écrire."); };
+$("annU").onclick = () => { ANN.items.pop(); annDraw(); }; $("annClr").onclick = () => { ANN.items = []; annDraw(); };
+(function(){ const c = $("annC"); let cur = null; const uv = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  c.addEventListener("pointerdown", e => { if (!ANN) return; e.preventDefault(); e.stopPropagation();
+    if (ANN.text) { const inp = document.createElement("input"); inp.placeholder = "Votre texte"; inp.style.cssText = "position:fixed;z-index:60;left:" + e.clientX + "px;top:" + e.clientY + "px;font:16px system-ui;padding:6px;border-radius:8px;border:2px solid " + ANN.c;
+      const p0 = uv(e); document.body.appendChild(inp); inp.focus(); const done = () => { if (inp.value.trim()) { ANN.items.push({c: ANN.c, t: inp.value.trim(), p: p0}); annDraw(); } inp.remove(); };
+      inp.addEventListener("keydown", k => { if (k.key === "Enter") done(); }); inp.addEventListener("blur", done); ANN.text = false; $("annT").classList.remove("on"); return; }
+    c.setPointerCapture(e.pointerId); cur = {c: ANN.c, p: [uv(e)]}; ANN.items.push(cur); annDraw(); });
+  c.addEventListener("pointermove", e => { if (!cur) return; cur.p.push(uv(e)); annDraw(); });
+  c.addEventListener("pointerup", () => { cur = null; }); c.addEventListener("pointercancel", () => { cur = null; }); })();
+async function annBlob(){ const im = $("lbA"), W = im.naturalWidth, H = im.naturalHeight, c2 = document.createElement("canvas"); c2.width = W; c2.height = H; const g = c2.getContext("2d"); g.drawImage(im, 0, 0, W, H);
+  const c = $("annC"); g.drawImage(c, 0, 0, c.width, c.height, 0, 0, W, H); return new Promise(res => c2.toBlob(b => res(b), "image/jpeg", 0.9)); }
+$("annSend").onclick = async () => { if (!ANN) return; if (!CM || !CM.sendToClaude) { toast("L'envoi n'est pas disponible ici : ouvrez la page sur claude.ai."); return; }
+  const g = ANN.g, note = $("annNote").value.trim(); let aid = "";
+  if (ANN.items.length) { try { if (ASSETS) { const b = await annBlob(); const up = await ASSETS.upload(b); aid = up && up.id || ""; } } catch (e) { toast("L'image annotée n'a pas pu être enregistrée : j'envoie la remarque seule."); } }
+  const txt = "Annotation d'un rendu (galerie=" + g.id + (g.asset ? "; image=" + g.asset : "") + ") : " + (KIND[g.kind] || "image") + " · " + galCamName(g) + (g.title ? " · " + g.title : "") + (g.version ? " · version " + g.version : "") +
+    (aid ? "\nImage annotée : asset=" + aid : "") + (note ? "\nRemarque : " + note : "");
+  try { const anchor = await CM.anchorFor($("title")); await CM.sendToClaude({anchor, text: ctxT(txt)}); demAdd({resume: "Correction · " + galCamName(g) + (note ? " · " + note.slice(0, 40) : ""), type: "annotation", cams: g.cam ? [g.cam] : []});
+    toast("Annotation envoyée."); annClose(); }
+  catch (e) { toast(e && e.code === "consent_required" ? "Autorisez la page à commenter, puis réessayez." : "L'envoi a échoué (" + (e && e.code || "erreur") + ")."); } };
 
 // ---------- Rendus : Images / Caméras / Demandes (suivi)
 var galTab = "img", DEM = [];
