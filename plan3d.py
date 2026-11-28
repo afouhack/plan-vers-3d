@@ -2196,15 +2196,24 @@ VIEWER_HTML = r"""<!DOCTYPE html>
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-#camBar{position:fixed;z-index:11;left:8px;right:8px;bottom:calc(var(--tb) + 8px + env(safe-area-inset-bottom));max-width:420px;margin:0 auto;padding:10px 12px;border-radius:14px;background:var(--bar);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.22)}
+#camBar{position:fixed;z-index:11;left:6px;right:6px;bottom:calc(6px + env(safe-area-inset-bottom));max-width:440px;margin:0 auto;padding:8px 10px;border-radius:14px;background:var(--bar);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.22)}
 .btnlink{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);color:inherit;text-decoration:none;font-weight:600;font-size:13px}
-#camStrip{position:fixed;z-index:6;left:8px;right:8px;top:calc(56px + env(safe-area-inset-top));display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px}
+#camStrip{position:fixed;z-index:6;left:8px;right:62px;top:calc(56px + env(safe-area-inset-top));display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px}
 #camStrip button{flex:none;min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:var(--bar);color:inherit;font:600 13px system-ui;box-shadow:0 2px 8px rgba(0,0,0,.12)}
-#camStrip button.on{background:#c2410c;color:#fff;border-color:#c2410c}#camStrip button.add{border-style:dashed}#camBar .row{display:flex;gap:8px;align-items:center;margin-top:6px}#camBar .row button{min-height:44px;min-width:44px}
+#camStrip button.on{background:#c2410c;color:#fff;border-color:#c2410c}#camStrip button.add{border-style:dashed}#camBar .row{display:flex;gap:6px;align-items:center;margin-top:6px}#camBar .row:first-child{margin-top:0}#camBar .row button{min-height:42px;min-width:42px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:light-dark(#fff,#20262d);color:inherit;font:600 13.5px system-ui}#camBar .row button.pri{background:var(--note);border-color:var(--note);color:#fff}#camBar .row button.on{background:var(--acc);border-color:var(--acc);color:#fff}#camBar .lbl{font-size:12.5px;white-space:nowrap}
+#camBar input[type=range],#sunBar input[type=range]{flex:1;min-height:36px}
 body.camon #layer{display:none}body.camon #toast{top:calc(104px + env(safe-area-inset-top));bottom:auto}
 #frameG{position:fixed;left:50%;transform:translate(-50%,-50%);pointer-events:none;border:2px dashed #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.35);z-index:3}
 #frameG span{position:absolute;left:6px;top:4px;font:600 12px system-ui;color:#fff;text-shadow:0 1px 2px #000}
 #stage{position:fixed;left:0;right:0;top:0;bottom:calc(var(--tb) + env(safe-area-inset-bottom));touch-action:none}
+body.pan #stage{bottom:var(--pb)}body.camon #stage{top:calc(100px + env(safe-area-inset-top))}
+.sheet .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.sheet .chips button{flex:none;border-radius:20px}
+#bSun{position:fixed;z-index:5;top:calc(60px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border-radius:50%;background:var(--bar);border:1px solid var(--line);font-size:20px;padding:0;cursor:pointer;color:var(--ink)}
+#bSun.on{background:#f2b33d;border-color:#f2b33d}
+#sunBar{position:fixed;z-index:12;left:6px;right:6px;max-width:440px;margin:0 auto;padding:8px 10px;border-radius:14px;background:var(--bar);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.22)}
+#sunBar .row{display:flex;gap:6px;align-items:center;margin-top:4px}#sunBar .row:first-child{margin-top:0}
+#sunBar button{min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:light-dark(#fff,#20262d);color:inherit;font:600 13px system-ui}#sunBar button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+#sunBar input[type=date]{font:inherit;font-size:14px;min-height:40px;border-radius:10px;border:1px solid var(--line);background:transparent;color:inherit;padding:0 6px;flex:1}
 #stage canvas{display:block;width:100%;height:100%}
 #title{position:fixed;top:calc(8px + env(safe-area-inset-top));left:10px;z-index:5;max-width:calc(100% - 76px);padding:5px 10px;border-radius:9px;background:var(--bar);border:1px solid var(--line);font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #tb{position:fixed;left:0;right:0;bottom:0;z-index:9;display:flex;justify-content:center;gap:4px;padding:6px max(6px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom));background:var(--bar);border-top:1px solid var(--line);backdrop-filter:blur(8px)}
@@ -2215,11 +2224,11 @@ body.camon #layer{display:none}body.camon #toast{top:calc(104px + env(safe-area-
 #tb button:focus-visible,.sheet button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 .badge{position:absolute;top:3px;right:calc(50% - 22px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--note);color:#fff;font-size:11px;line-height:18px;font-weight:700}
 .badge.q{background:var(--q)}
-.sheet{position:fixed;z-index:10;left:8px;right:8px;bottom:calc(var(--tb) + 8px + env(safe-area-inset-bottom));max-width:420px;margin:0 auto;padding:12px;border-radius:14px;background:var(--bar);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.22);display:none}
+.sheet{position:fixed;z-index:10;left:6px;right:6px;bottom:calc(var(--tb) + 6px + env(safe-area-inset-bottom));max-width:440px;margin:0 auto;padding:10px 12px;max-height:46vh;overflow-y:auto;overscroll-behavior:contain;border-radius:14px;background:var(--bar);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.22);display:none}
 .sheet.open{display:block}
-.sheet h2{font-size:14px;margin:0 0 8px}
+.sheet h2{font-size:13px;margin:0 0 6px;opacity:.8}.sheet h2+.grid,.sheet h2+.grid2{margin-bottom:2px}
 .sheet .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.sheet button{font:inherit;font-size:14px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:light-dark(#fff,#20262d);color:var(--ink);cursor:pointer;padding:0 10px}
+.sheet button{font:inherit;font-size:13.5px;min-height:42px;border-radius:10px;border:1px solid var(--line);background:light-dark(#fff,#20262d);color:var(--ink);cursor:pointer;padding:0 10px}
 .sheet button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 .sheet button.pri{background:var(--note);border-color:var(--note);color:#fff}.sheet button:disabled{opacity:.4;cursor:default}
 .sheet p{margin:0 0 10px;font-size:14.5px}
@@ -2245,11 +2254,11 @@ body.split #stage{bottom:calc(50% + var(--tb) / 2 + env(safe-area-inset-bottom) 
 #compass{position:fixed;z-index:5;top:calc(8px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border-radius:50%;background:var(--bar);border:1px solid var(--line);padding:0;cursor:pointer;color:var(--ink)}
 #compass svg{width:100%;height:100%;display:block}#compass .n{fill:var(--acc)}
 [hidden]{display:none!important}
-body.krea #camBar{display:none}
+body.krea #camBar,body.krea #sunBar{display:none}
+#mKrea{max-height:58vh}
 #frameImg{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;opacity:.5;display:none}
 #frameG.img #frameImg{display:block}
-.sunrow{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px}.sunrow input[type=date]{font:inherit;min-height:40px;border-radius:9px;border:1px solid var(--line);background:transparent;color:inherit;padding:0 8px}
-#sunLbl{font-size:12.5px;opacity:.8;margin-top:4px}
+#sunLbl{font-size:12px;opacity:.8;margin-top:3px;line-height:1.3}
 .sheet .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .sheet select{font:inherit;font-size:15px;min-height:44px;width:100%;border-radius:10px;border:1px solid var(--line);background:inherit;color:inherit;padding:0 8px}
 .sheet .small{font-size:12.5px;opacity:.75;margin:6px 0}
@@ -2259,24 +2268,25 @@ body.krea #camBar{display:none}
 <body>
 <div id="stage"></div>
 <div id="frameG" hidden><img id="frameImg" alt=""><span id="frameT">Cadre du rendu (16:10)</span></div>
+<button id="bSun" aria-label="Soleil">☀</button>
+<div id="sunBar" hidden>
+  <div class="row"><input type="date" id="sunDate" aria-label="Date"><button id="sunNow">Maintenant</button><button id="sunNeutral" title="Revenir à la lumière neutre">Neutre</button><button id="sunClose" aria-label="Fermer">✕</button></div>
+  <div class="row"><b id="sunH" style="width:54px;font-size:13px">15 h 00</b><input type="range" id="sunHr" min="5" max="22" step="0.25" value="15" aria-label="Heure"></div>
+  <div id="sunLbl"></div></div>
 <button id="compass" aria-label="Boussole : orientation du projet"><svg viewBox="-22 -22 44 44"><g id="needle"><path class="n" d="M0-17l5 15H-5z"/><path d="M0 17l5-15H-5z" fill="currentColor" opacity=".35"/><text y="-6" text-anchor="middle" font-size="7" font-weight="700" fill="#fff" font-family="system-ui">N</text></g></svg></button>
 <div id="title">__TITLE__</div>
 <div id="load">Chargement de la maquette…</div>
 <div id="layer"></div>
 <aside id="plans"><div class="bar"><select id="sheetSel" aria-label="Planche"></select><button id="sOv" title="Superposer ce que Claude a reconnu">Ma lecture</button><button id="sFit">Ajuster</button></div><div id="sheetBox"><img id="sheetImg" alt="Planche du DXF"><img id="sheetOv" alt=""></div></aside>
 
-<div class="sheet" id="mViews"><h2>Vues</h2><div class="grid">
+<div class="sheet" id="mViews"><h2>Vues</h2><div class="chips">
   <button data-v="3d">3D</button><button data-v="avant">Avant</button><button data-v="arriere">Arrière</button>
   <button data-v="gauche">Gauche</button><button data-v="droite">Droite</button><button data-v="dessus">Dessus</button></div>
-  <h2 style="margin-top:12px">Afficher</h2><div class="grid">
+  <h2 style="margin-top:10px">Afficher</h2><div class="grid">
   <button id="tRoof" class="on">Toiture</button><button id="tSite" class="on">Abords</button><button id="tGlass" class="on">Vitrages</button></div>
   <div id="saveBox" style="margin-top:12px;display:none;gap:8px;flex-wrap:wrap"></div>
   <div id="verBox" hidden><h2 style="margin-top:12px">Versions du projet</h2><div class="grid" id="verGrid"></div></div>
-  <h2 style="margin-top:12px">Soleil</h2><div class="grid2"><button id="sunNeutral" class="on">Lumière neutre</button><button id="sunReal">Soleil réel</button></div>
-  <div id="sunBox" hidden><div class="sunrow"><input type="date" id="sunDate" aria-label="Date"><button id="sunNow" style="flex:none">Maintenant</button></div>
-    <div class="sunrow"><span id="sunH" style="width:52px;font-weight:600">15 h 00</span><input type="range" id="sunHr" min="5" max="22" step="0.25" value="15" style="flex:1" aria-label="Heure"></div>
-    <div id="sunLbl"></div></div>
-  <h2 style="margin-top:12px">Outils</h2><div class="grid">
+  <h2 style="margin-top:10px">Outils</h2><div class="grid">
   <button id="tCutH">Coupe horizontale</button><button id="tCutV">Coupe verticale</button><button id="tMeas">Mesurer</button></div>
 
   <input type="range" id="cutR" min="0" max="1000" value="300" hidden style="width:100%;margin-top:10px" aria-label="Position de la coupe"></div>
@@ -2292,23 +2302,23 @@ body.krea #camBar{display:none}
   <div class="grid2"><button id="kModeB" class="on">Bâtiment seul</button><button id="kModeP">Dans une photo</button></div>
   <div id="kPhotoBox" hidden style="margin-top:8px"><select id="kPhoto" aria-label="Photo"></select>
     <div class="row" style="margin-top:6px"><button id="kCalib">Caler la caméra sur la photo</button></div><div class="small" id="kCalibInfo"></div></div>
-  <h2 style="margin-top:10px">Ambiance</h2><div class="grid" id="kAmb"></div>
+  <h2 style="margin-top:10px">Ambiance</h2><div class="chips" id="kAmb"></div>
   <div class="small" id="kSun"></div>
-  <textarea id="kNote" placeholder="Remarque pour le rendu (facultatif) : ex. haie taillée devant, voiture dans l'allée…" style="min-height:60px"></textarea>
-  <div class="small">Une image consomme des crédits Krea. Le rendu arrive dans la conversation et ici, sous la caméra.</div>
-  <div class="row"><button id="kOk" class="pri">Demander le rendu</button><button id="kCancel">Annuler</button></div></div>
+  <textarea id="kNote" placeholder="Remarque (facultatif) : haie taillée devant, voiture dans l'allée…" style="min-height:46px;margin-bottom:4px"></textarea>
+  <div class="small">Une image = des crédits Krea. Le rendu arrive dans la conversation et sous la caméra.</div>
+  <div class="row" style="position:sticky;bottom:-10px;background:var(--bar);padding:6px 0 2px"><button id="kOk" class="pri">Demander le rendu</button><button id="kCancel">Annuler</button></div></div>
 
 <div class="sheet" id="mSend" role="dialog"><h2>Envoyer à Claude</h2><p id="sX"></p>
   <div class="row"><button id="sOk" class="pri">Tout envoyer</button><button id="sCancel">Annuler</button></div></div>
 
 <div id="camStrip" role="toolbar" aria-label="Caméras de rendu"></div>
 <div id="camBar" hidden>
-  <div class="row"><input id="cName" placeholder="Nom de la vue (ex. rue, jardin)" style="flex:1;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:transparent;color:inherit"></div>
-  <div class="row"><label style="flex:1;font-size:13px">Focale <b id="cLv">28</b> mm<input type="range" id="cLens" min="14" max="85" value="28" style="width:100%"></label>
-    <button id="cEye" title="Caméra à 1,60 m, horizontale">Hauteur d'yeux</button></div>
-  <div class="row" id="ovRow" hidden><span style="font-size:12.5px">3D</span><input type="range" id="ovR" min="0" max="100" value="50" style="flex:1" aria-label="Fondu"><span style="font-size:12.5px" id="ovLbl">Photo</span></div>
-  <div class="row" id="rRow" hidden></div>
-  <div class="row"><button id="cSave" class="pri">Enregistrer</button><button id="cKrea">Rendu Krea</button><button id="cDel">Supprimer</button><button id="cFree">Vue libre</button></div></div>
+  <div class="row"><input id="cName" placeholder="Nom de la vue" style="flex:1;min-height:42px;padding:0 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:16px;background:transparent;color:inherit">
+    <button id="cEye" title="Caméra à 1,60 m, horizontale">👁 1,60 m</button><button id="cFree" aria-label="Fermer la caméra">✕</button></div>
+  <div class="row"><span class="lbl"><b id="cLv">28</b> mm</span><input type="range" id="cLens" min="14" max="85" value="28" aria-label="Focale"></div>
+  <div class="row" id="ovRow" hidden><span class="lbl">3D</span><input type="range" id="ovR" min="0" max="100" value="50" aria-label="Fondu"><span class="lbl" id="ovLbl">Photo</span></div>
+  <div class="row" id="rRow" hidden style="overflow-x:auto;scrollbar-width:none"></div>
+  <div class="row"><button id="cSave" class="pri" style="flex:1">Enregistrer</button><button id="cKrea" style="flex:1">✨ Rendu Krea</button><button id="cDel" aria-label="Supprimer la caméra">🗑</button></div></div>
 <nav id="tb" aria-label="Outils">
   <button id="bViews"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>Vues</button>
   <button id="bPlans"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h8v10M11 4v6M15 14h6"/></svg>Plans</button>
@@ -2371,8 +2381,8 @@ function toDoc(v){ const p = v.clone().project(cam); if (p.z > 1 || Math.abs(p.x
 
 // ---------- feuilles (menus) : une seule ouverte à la fois
 const sheets = ["mViews", "mQ", "mNote", "mSend", "mKrea"].map($);
-function openSheet(el){ sheets.forEach(s => s.classList.toggle("open", s === el && !el.classList.contains("open"))); syncTb(); }
-function closeSheets(){ sheets.forEach(s => s.classList.remove("open")); document.body.classList.remove("krea"); syncTb(); }
+function openSheet(el){ sheets.forEach(s => s.classList.toggle("open", s === el && !el.classList.contains("open"))); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
+function closeSheets(){ sheets.forEach(s => s.classList.remove("open")); document.body.classList.remove("krea"); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
 function syncTb(){ $("bViews").classList.toggle("on", $("mViews").classList.contains("open")); $("bQ").classList.toggle("on", $("mQ").classList.contains("open")); }
 $("bViews").onclick = () => openSheet($("mViews"));
 document.querySelectorAll("#mViews [data-v]").forEach(b => b.onclick = () => { view(b.dataset.v); closeSheets(); });
@@ -2582,16 +2592,18 @@ function toModel(v){ return [v.x, -v.z, v.y]; }
 function groundY(){ return M(0, 0, 0).y; }   // niveau 0,00 de la maquette
 // cadre du rendu 16:10 dessiné sur la vue, pour cadrer comme l'image finale
 var frameAR = 1.6;   // 16:10 par défaut ; rapport de la photo quand la caméra est calée sur une photo
-function frameBox(){ const r = $("stage").getBoundingClientRect(), hm = Math.max(150, Math.min(r.height * 0.9, r.height - 380));   // cadre centré sur l'axe optique, hors du bandeau et du panneau caméra
+function frameBox(){ const r = $("stage").getBoundingClientRect(), hm = r.height * 0.94;   // la scène s'arrête déjà au bandeau et au panneau caméra : cadre centré sur l'axe optique
   let w = r.width * 0.96, h = w / frameAR; if (h > hm) { h = hm; w = h * frameAR; }
   return {r, w, h}; }
 function setLens(mm){ const {r, w} = frameBox(), th = 18 / mm, tv = th / ((r.width / r.height) * (w / r.width));
   cam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tv)); cam.updateProjectionMatrix(); dirty = true; }
-function showFrame(on){ const f = $("frameG"); f.hidden = !on; document.body.classList.toggle("camon", on);
+function placeFrame(){ const f = $("frameG"); if (f.hidden) return; const {r, w, h} = frameBox();
+  f.style.width = w + "px"; f.style.height = h + "px"; f.style.top = (r.top + r.height / 2) + "px"; f.style.left = (r.left + r.width / 2) + "px"; setLens(+$("cLens").value); }
+function showFrame(on){ const f = $("frameG"); f.hidden = !on; document.body.classList.toggle("camon", on); if (typeof layout === "function") layout();
   if (!on) { cam.fov = 40; cam.updateProjectionMatrix(); dirty = true; return; } setLens(28); const {r, w, h} = frameBox();
   $("frameT").textContent = Math.abs(frameAR - 1.6) < 0.01 ? "Cadre du rendu (16:10)" : "Cadre de la photo";
   f.style.width = w + "px"; f.style.height = h + "px"; f.style.top = (r.top + r.height / 2) + "px"; f.style.left = (r.left + r.width / 2) + "px"; }
-addEventListener("resize", () => { if (!$("frameG").hidden) showFrame(true); });
+addEventListener("resize", () => { if (typeof layout === "function") layout(); });
 function camLens(){ const {r, w} = frameBox(), tv = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2), th = tv * (r.width / r.height) * (w / r.width);
   return +(18 / th).toFixed(1); }   // objectif équivalent 24x36 pour la largeur du cadre
 // ---------- sauvegarde et liste des projets
@@ -2618,7 +2630,7 @@ function strip(){ const st = $("camStrip"); st.innerHTML = "";
   cams.forEach((c, i) => { const b = document.createElement("button"); b.textContent = "📷 " + (c.name || "Vue " + (i + 1)) + (c.sent ? "" : " •");
     b.className = camEdit && camEdit.id === c.id ? "on" : ""; b.onclick = () => openCam(c.id); st.appendChild(b); });
   const add = document.createElement("button"); add.className = "add"; add.textContent = cams.length ? "＋" : "＋ Caméra de rendu"; add.setAttribute("aria-label", "Nouvelle caméra"); add.onclick = newCam; st.appendChild(add); }
-function camBar(on, c){ $("camBar").hidden = !on; $("tb").style.visibility = on ? "hidden" : ""; if (!on) return;
+function camBar(on, c){ $("camBar").hidden = !on; $("tb").style.visibility = on ? "hidden" : ""; if (typeof layout === "function") setTimeout(layout, 0); if (!on) return;
   $("cName").value = c ? c.name || "" : ""; $("cDel").style.display = c ? "" : "none"; $("cSave").textContent = calibK != null ? "Valider le calage" : c ? "Mettre à jour" : "Enregistrer";
   if (typeof rendersRow === "function") rendersRow(c); }
 function useLens(mm){ $("cLens").value = mm; $("cLv").textContent = Math.round(mm); setLens(mm); }
@@ -2688,7 +2700,7 @@ if (!SUN.date) SUN.date = today();
 function sunMoment(){ const h = Math.floor(SUN.hr), m = Math.round((SUN.hr - h) * 60); return SUN.date + "T" + pad(h) + ":" + pad(m); }
 function hLabel(x){ const h = Math.floor(x), m = Math.round((x - h) * 60); return h + " h " + pad(m); }
 function applySun(){
-  $("sunNeutral").classList.toggle("on", !SUN.real); $("sunReal").classList.toggle("on", SUN.real); $("sunBox").hidden = !SUN.real;
+  $("bSun").classList.toggle("on", SUN.real);
   $("sunDate").value = SUN.date; $("sunHr").value = SUN.hr; $("sunH").textContent = hLabel(SUN.hr);
   try { localStorage.setItem(SKEY, JSON.stringify(SUN)); } catch (e) {}
   if (!SUN.real) { sun.color.set(0xffffff); sun.intensity = 0.9; hemi.intensity = 0.75; sun.position.copy(center).add(new THREE.Vector3(-size * .6, size, size * .7)); dirty = true; return; }
@@ -2703,8 +2715,10 @@ function applySun(){
   $("sunLbl").textContent = (p_.el > 0 ? "Soleil au " + DIR_(p_.az) + ", " + Math.round(p_.el) + "° de haut ; les ombres partent vers le " + DIR_(p_.az + 180) + "."
     : "Le soleil est couché à cette heure-là.") + (GEO ? "" : " Nord non renseigné : le haut du plan est pris pour le nord.");
   dirty = true; }
-$("sunNeutral").onclick = () => { SUN.real = false; applySun(); };
-$("sunReal").onclick = () => { SUN.real = true; applySun(); };
+function sunBar(on){ $("sunBar").hidden = !on; layout(); }
+$("bSun").onclick = () => { if ($("sunBar").hidden) { closeSheets(); if (!SUN.real) { SUN.real = true; applySun(); } sunBar(true); } else sunBar(false); };
+$("sunNeutral").onclick = () => { SUN.real = false; applySun(); sunBar(false); toast("Lumière neutre."); };
+$("sunClose").onclick = () => sunBar(false);
 $("sunDate").onchange = () => { SUN.date = $("sunDate").value || today(); applySun(); };
 $("sunHr").oninput = () => { SUN.hr = +$("sunHr").value; applySun(); };
 $("sunNow").onclick = () => { const d = new Date(); SUN.date = today(); SUN.hr = Math.max(5, Math.min(22, Math.round((d.getHours() + d.getMinutes() / 60) * 4) / 4)); SUN.real = true; applySun(); };
@@ -2716,6 +2730,19 @@ function compass(){ const a = controls.target.clone(), b = a.clone().add(NV.clon
   $("needle").setAttribute("transform", "rotate(" + compA.toFixed(1) + ")"); }
 $("compass").onclick = () => { const f = (n, a) => n + " : " + DIR_(a); toast(GEO ? "La façade avant regarde vers le " + DIR_(180 + NORD) + ", l'arrière vers le " + DIR_(NORD) +
   ", la gauche vers le " + DIR_(270 + NORD) + ", la droite vers le " + DIR_(90 + NORD) + "." : "Nord du projet pas encore renseigné : la flèche montre le haut du plan."); };
+
+// ---------- mise en page : la 3D reste visible au-dessus du panneau ouvert (téléphone surtout)
+function layout(){ const H = innerHeight, vis = el => el && !el.hidden && getComputedStyle(el).display !== "none";
+  const cb = $("camBar"), sb = $("sunBar"), tb = $("tb"), tbTop = tb.style.visibility === "hidden" ? H : tb.getBoundingClientRect().top;
+  let top = H;
+  if (vis(cb)) top = Math.min(top, cb.getBoundingClientRect().top);
+  if (vis(sb)) { sb.style.bottom = (H - Math.min(top, tbTop) + 6) + "px"; top = Math.min(top, sb.getBoundingClientRect().top); }
+  const op = sheets.find(x => x.classList.contains("open"));
+  if (op && innerWidth < 900 && !document.body.classList.contains("split")) top = Math.min(top, op.getBoundingClientRect().top);
+  const pan = top < Math.min(tbTop, H) - 2;
+  document.body.classList.toggle("pan", pan); if (pan) document.documentElement.style.setProperty("--pb", (H - top + 4) + "px");
+  resize(); placeFrame(); }
+const lro = new ResizeObserver(() => layout()); [$("camBar"), $("sunBar")].concat(sheets).forEach(el => lro.observe(el));
 
 // ---------- demande de rendu Krea depuis une caméra
 const PH = SH.map((s_, i) => ({s: s_, i})).filter(x => x.s.photo);
@@ -2733,8 +2760,8 @@ function kSync(){ const c = curCam();
   const calOk = c && c.photo != null && +c.photo === +K.photo;
   $("kCalibInfo").textContent = K.mode !== "photo" ? "" : calOk ? "✓ Caméra calée sur cette photo. Vous pouvez reprendre le calage si besoin." : "À faire d'abord : superposer la maquette à la photo.";
   $("kCalib").textContent = calOk ? "Reprendre le calage" : "Caler la caméra sur la photo";
-  $("kSun").textContent = SUN.real ? "Soleil : le " + new Date(SUN.date + "T12:00").toLocaleDateString("fr-BE", {day: "numeric", month: "long"}) + " à " + hLabel(SUN.hr) + (GEO ? ", orienté sur le vrai nord" : "") + " (réglable dans Vues → Soleil)."
-    : K.mode === "photo" ? "Lumière : celle de la photo." : "Lumière : celle de l'ambiance choisie (le soleil réel se règle dans Vues → Soleil).";
+  $("kSun").textContent = SUN.real ? "Soleil : le " + new Date(SUN.date + "T12:00").toLocaleDateString("fr-BE", {day: "numeric", month: "long"}) + " à " + hLabel(SUN.hr) + (GEO ? ", orienté sur le vrai nord" : "") + " (réglable avec ☀)."
+    : K.mode === "photo" ? "Lumière : celle de la photo." : "Lumière : celle de l'ambiance choisie (ou le vrai soleil, avec ☀).";
   $("kOk").disabled = K.mode === "photo" && !calOk; }
 function openKrea(mode){ const c = curCam(); if (!c) return; if (mode) K.mode = mode; if (K.mode === "photo" && K.amb === "soleil") K.amb = "photo";
   $("kT").textContent = "Rendu Krea — " + (c.name || "caméra"); kSync(); openSheet($("mKrea")); document.body.classList.add("krea"); }
