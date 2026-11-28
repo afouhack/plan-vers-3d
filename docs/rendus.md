@@ -52,7 +52,7 @@ Traitement :
 3. Mode photo : `plan3d.py krea --composite krea/<vue>/base_base.png --photo <photo d'origine> --out krea/<vue>/incrustation.jpg`. C'est l'incrustation qui part chez Krea.
 4. Krea, modèle **Nano Banana Pro** en édition (vérifie l'identifiant avec `list_models`, et `get_model_schema` pour le champ d'image), l'image de base en entrée, le prompt du point 1, rapport d'image = cadre. Pour téléverser l'image : `get_upload_url` puis POST depuis l'espace de travail ; si l'hôte est refusé (cas habituel ici), envoie l'image à l'utilisateur avec SendUserFile et appelle `upload_asset` pour qu'il la dépose d'un toucher. Puis `generate_image` (asynchrone).
 5. Récupère l'image : télécharge-la dans `krea/<vue>/krea.jpg` si l'hôte répond ; sinon demande à l'utilisateur de la renvoyer dans le chat. Envoie-la avec SendUserFile.
-6. Ajoute `renders_entry` à `renders.json` et republie la visionneuse (`viewer … --config config.json --renders renders.json --photos photos.json`, même slug) : l'image apparaît sous la caméra (« ✨ Couchant »), avec un fondu 3D ↔ Krea au même cadrage.
+6. Mets l'image de base Blender et le résultat Krea dans la galerie (§10 : `upload_asset` + `db_write galerie/<id>`, `cam` = l'id de la demande) : ils apparaissent dans la Galerie et sous la caméra, sans republier. Sans base (vieille visionneuse) : `renders_entry` dans `renders.json` et republication.
 7. Réponds dans le fil du commentaire en une ligne : ce qui a été fait, et ce qui a bougé si Krea a modifié quelque chose (une baie, un matériau) : dans ce cas propose de relancer avec un prompt plus strict.
 
 Ce qui marche avec Krea :
@@ -74,3 +74,12 @@ L'utilisateur envoie la photo (l'originale, pas une capture : la focale EXIF aid
 7. Validé : ajoute la caméra à `cameras_rendu.json` (liste ; garde `ar` et `photo`) et republie la visionneuse avec `--cameras` : elle apparaît dans le bandeau, déjà calée sur la photo, prête pour « ✨ Rendu Krea » en mode « Dans une photo ».
 
 Sur une photo d'essai de pose connue (35 mm, 1,60 m), 7 points relevés à l'œil sur la grille redonnent 34,4 mm et 1,78 m, avec une superposition sans décalage visible.
+
+## 10. Caméras gardées et galerie des rendus (base de la visionneuse)
+
+La visionneuse garde ses données dans la base de l'artifact, qui survit aux republications, se retrouve sur tous les appareils et que tu peux lire. À la première publication d'un projet, déclare (declare_capabilities, avec les capacités déjà là) :
+`{"comments": {"customAnchors": true}, "db": {"rules": [{"path": "cameras", "read": "view", "write": "admin"}, {"path": "galerie", "read": "view", "write": "admin"}]}, "user": {}, "assets": {}}`, puis publie.
+
+- **Caméras** : collection `cameras`, un document par caméra (`name, pos, target, lens, ar, photo, pts, sent, t`, coordonnées maquette). Lis-les avec `db_list cameras` : plus besoin d'attendre qu'il les envoie. Une caméra que tu cales (§9) : `db_write` set `cameras/<id>` (même forme), elle apparaît aussitôt dans son bandeau. `--cameras` reste possible, ses caméras sont copiées dans la base au premier affichage.
+- **Galerie** : bouton « Galerie » de la barre. Une image = `upload_asset` (le fichier) puis `db_write` set `galerie/<id>` : `{"cam": "<id caméra>", "camName": "Rue", "kind": "blender" | "krea" | "photo" | "lumion", "title": "coucher de soleil", "asset": "<opaque_id>", "version": "B", "date": "2026-11-28T12:35"}`. Ajoute **chaque** rendu Blender de base et chaque résultat Krea : la galerie les range par caméra, filtre Krea / Blender / version, ouvre en grand avec flèches et glissé, et « Comparer » superpose Blender et Krea de la même caméra avec un curseur. Les rendus apparaissent aussi sous leur caméra (fondu 3D ↔ rendu).
+- Essai local sans base : `viewer --galerie galerie.json` embarque les images (`[{file, kind, cam, camName, title, version, date}]`).

@@ -2256,6 +2256,25 @@ body.split #stage{bottom:calc(50% + var(--tb) / 2 + env(safe-area-inset-bottom) 
 #compass{position:fixed;z-index:5;top:calc(8px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border-radius:50%;background:var(--bar);border:1px solid var(--line);padding:0;cursor:pointer;color:var(--ink)}
 #compass svg{width:100%;height:100%;display:block}#compass .n{fill:var(--acc)}
 [hidden]{display:none!important}
+#gal{position:fixed;inset:0;z-index:30;background:var(--bg,light-dark(#f4f5f6,#14171b));display:flex;flex-direction:column}
+#gal header{display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 10px 8px;border-bottom:1px solid var(--line);background:var(--bar)}
+#gal header b{font-size:15px;white-space:nowrap}#gal header .chips{flex:1;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+#gal button{font:600 13px system-ui;min-height:40px;padding:0 12px;border-radius:20px;border:1px solid var(--line);background:light-dark(#fff,#20262d);color:var(--ink);flex:none;cursor:pointer}
+#gal button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+#galBody{flex:1;overflow-y:auto;padding:10px 10px calc(20px + env(safe-area-inset-bottom))}
+#galBody h3{display:flex;align-items:center;gap:8px;font-size:14px;margin:14px 2px 8px}#galBody h3 span{flex:1}
+#galBody .gg{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+#galBody figure{margin:0;border-radius:10px;overflow:hidden;background:#0002;position:relative;cursor:pointer}
+#galBody figure img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover}
+#galBody figcaption{position:absolute;left:6px;bottom:6px;right:6px;font:600 11.5px system-ui;color:#fff;display:flex;gap:4px;flex-wrap:wrap}
+#galBody figcaption i{font-style:normal;background:rgba(0,0,0,.6);padding:2px 7px;border-radius:9px}#galBody figcaption i.k{background:#b8452c}
+#galBody .empty{padding:40px 16px;text-align:center;opacity:.75;font-size:14px;line-height:1.5}
+#lb{position:fixed;inset:0;z-index:35;background:#000;display:flex;flex-direction:column;touch-action:pan-y}
+#lbStage{flex:1;position:relative;overflow:hidden}#lbStage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#lbCmp{position:absolute;inset:0}#lbLine{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 4px #000}
+#lbBar{padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#111;color:#eee}#lbInfo{font-size:13px;margin-bottom:6px}
+#lbBar .row{display:flex;gap:6px;align-items:center;margin-top:4px}#lbBar .row input{flex:1}#lbBar .row span{font-size:12px}
+#lbBar button{flex:1;min-height:42px;border-radius:10px;border:1px solid #444;background:#222;color:#eee;font:600 13px system-ui}#lbBar button.on{background:var(--acc);border-color:var(--acc)}
 #calMk .pm{position:absolute;transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;border:2px solid #fff;font:700 11px/18px system-ui;color:#fff;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 #calMk .pm.m{background:#2f6fd6}#calMk .pm.p{background:#e8891a;border-radius:4px}#calMk .pm.wait{animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.35}}
@@ -2332,10 +2351,19 @@ body.krea #camBar,body.krea #sunBar{display:none}
 <nav id="tb" aria-label="Outils">
   <button id="bViews"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>Vues</button>
   <button id="bPlans"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h8v10M11 4v6M15 14h6"/></svg>Plans</button>
+  <button id="bGal"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg>Galerie<span class="badge q" id="gBadge" hidden></span></button>
   <button id="bQ"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg>Questions<span class="badge q" id="qBadge" hidden></span></button>
   <button id="bNote"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z"/><path d="M10 10h4M12 8v4"/></svg>Commenter</button>
   <button id="bSend"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/></svg>Envoyer<span class="badge" id="nBadge" hidden></span></button>
 </nav>
+<div id="gal" hidden role="dialog" aria-label="Galerie des rendus">
+  <header><b id="galT">Galerie</b><div class="chips" id="galF"></div><button id="galX" aria-label="Fermer">✕</button></header>
+  <div id="galBody"></div></div>
+<div id="lb" hidden role="dialog" aria-label="Image">
+  <div id="lbStage"><img id="lbA" alt=""><div id="lbCmp" hidden><img id="lbB" alt=""></div><div id="lbLine" hidden></div></div>
+  <div id="lbBar"><div id="lbInfo"></div>
+    <div class="row" id="lbCmpRow" hidden><span>Blender</span><input type="range" id="lbR" min="0" max="100" value="50" aria-label="Comparer"><span>Krea</span></div>
+    <div class="row"><button id="lbPrev" aria-label="Précédente">◀</button><button id="lbCmpB">Comparer</button><button id="lbCam">Voir dans la 3D</button><button id="lbNext" aria-label="Suivante">▶</button><button id="lbX" aria-label="Fermer">✕</button></div></div></div>
 <div id="toast" role="status"></div>
 <script src="sheets.js"></script>
 <script src="questions.js"></script>
@@ -2491,7 +2519,7 @@ $("sOk").onclick = async () => {
   lines.forEach(l0 => { const l = l0 + "\n"; if (new Blob([cur + l]).size > 3900) { chunks.push(cur); cur = "(suite)\n"; } cur += l; }); chunks.push(cur);
   try { const anchor = await CM.anchorFor($("title"));
     for (const c of chunks) await CM.sendToClaude({anchor, text: c});
-    notes = []; saveNotes(); pcs.forEach(c => c.sent = true); saveCams(); closeSheets(); toast("Envoyé à Claude. Sa réponse arrivera dans le fil de commentaires.");
+    notes = []; saveNotes(); pcs.forEach(c => c.sent = true); saveCams(pcs); closeSheets(); toast("Envoyé à Claude. Sa réponse arrivera dans le fil de commentaires.");
   } catch (e) { toast(e && e.code === "consent_required" ? "Autorisez la page à commenter, puis réessayez." : "L'envoi a échoué (" + (e && e.code || "erreur") + "). Vos commentaires sont gardés."); } };
 
 // ---------- questions de Claude
@@ -2635,7 +2663,8 @@ function camLens(){ const {r, w} = frameBox(), tv = Math.tan(THREE.MathUtils.deg
 const CKEY = KEY + ":cams"; var cams = []; try { cams = JSON.parse(localStorage.getItem(CKEY) || "[]"); } catch (e) {}
 (window.CAMERAS || []).forEach(c => { if (!cams.some(x => x.id === c.id)) cams.push(Object.assign({sent: true}, c)); });
 let camEdit = null;   // null : vue libre ; {id|null} : caméra affichée ou en création
-function saveCams(){ try { localStorage.setItem(CKEY, JSON.stringify(cams)); } catch (e) {} strip(); badge(); }
+function saveCams(ch){ try { localStorage.setItem(CKEY, JSON.stringify(cams)); } catch (e) {} strip(); badge();
+  [].concat(ch || []).forEach(x => typeof dbCam === "function" && dbCam(x)); }
 function strip(){ const st = $("camStrip"); st.innerHTML = "";
   cams.forEach((c, i) => { const b = document.createElement("button"); b.textContent = "📷 " + (c.name || "Vue " + (i + 1)) + (c.sent ? "" : " •");
     b.className = camEdit && camEdit.id === c.id ? "on" : ""; b.onclick = () => openCam(c.id); st.appendChild(b); });
@@ -2662,8 +2691,8 @@ $("cSave").onclick = () => { const data = {pos: toModel(cam.position), target: t
   if (camEdit && camEdit.id) { Object.assign(cams.find(x => x.id === camEdit.id), data, {sent: false}); toast("Caméra mise à jour."); }
   else { const id = "c" + Date.now(); if (!data.name) data.name = "Vue " + (cams.length + 1); cams.push(Object.assign({id, sent: false}, data)); camEdit = {id}; toast("Caméra enregistrée. Elle partira avec le bouton Envoyer."); }
   const cc = cams.find(x => x.id === camEdit.id); cc.ar = frameAR; const wasCalib = calibK != null; if (wasCalib) { cc.photo = calibK; cc.pts = calPts.filter(q => q.p); calibK = null; ptMode = 0; }
-  saveCams(); camBar(true, cc); if (wasCalib) { toast("Calage enregistré."); openKrea("photo"); } };
-$("cDel").onclick = () => { if (!camEdit || !camEdit.id) return; cams = cams.filter(x => x.id !== camEdit.id); saveCams(); freeView(); toast("Caméra supprimée."); };
+  saveCams(cc); camBar(true, cc); if (wasCalib) { toast("Calage enregistré."); openKrea("photo"); } };
+$("cDel").onclick = () => { if (!camEdit || !camEdit.id) return; const did = camEdit.id; cams = cams.filter(x => x.id !== did); saveCams({del: did}); freeView(); toast("Caméra supprimée."); };
 $("cFree").onclick = freeView;
 function camLine(c, i){ return "C" + (i + 1) + ". [cam:" + c.pos.map(v => (+v).toFixed(2)).join(",") + ">" + c.target.map(v => (+v).toFixed(2)).join(",") + "|" + c.lens + "mm] Caméra de rendu — " + (c.name || ""); }
 strip();
@@ -2679,11 +2708,11 @@ function imgAR(src){ return new Promise(res => { const i = new Image(); i.onload
 // ---------- rendus Krea reçus (renders.js), rangés sous leur caméra
 const RENDERS = window.RENDERS || [];
 RENDERS.forEach(r => { if (r.cam && r.cam.id && !cams.some(x => x.id === r.cam.id)) cams.push(Object.assign({sent: true}, r.cam)); }); strip();
-function rendersRow(c){ const row = $("rRow"); row.innerHTML = ""; const rs = c ? RENDERS.filter(r => r.cam && r.cam.id === c.id) : [];
+function rendersRow(c){ const row = $("rRow"); row.innerHTML = ""; const rs = c && typeof GAL !== "undefined" ? GAL.filter(g => g.cam === c.id).map(g => ({title: (KIND[g.kind] || "Image") + (g.title ? " · " + g.title : ""), src: galSrc(g)})) : [];
   row.hidden = !rs.length; if (!rs.length) return;
-  rs.forEach((r, i) => { const b = document.createElement("button"); b.textContent = "✨ Krea · " + (r.title || "rendu " + (i + 1)); b.style.flex = "1";
+  rs.forEach((r, i) => { const b = document.createElement("button"); b.textContent = "🖼 " + (r.title || "rendu " + (i + 1)); b.style.flex = "1";
     b.onclick = () => { const on = b.classList.toggle("on"); row.querySelectorAll("button").forEach(x => { if (x !== b) x.classList.remove("on"); });
-      if (on) { $("ovR").value = 100; setOverlay(r.src, "Krea"); } else setOverlay(c.photo != null && SH[c.photo] ? SH[c.photo].src : null, "Photo"); };
+      if (on) { $("ovR").value = 100; setOverlay(r.src, "Rendu"); } else setOverlay(c.photo != null && SH[c.photo] ? SH[c.photo].src : null, "Photo"); };
     row.appendChild(b); }); }
 
 // ---------- soleil réel et boussole
@@ -2842,6 +2871,69 @@ function fitCam(quiet){ const P = calPts.filter(q => q.p); if (P.length < 4) { t
   $("calInfo").dataset.keep = "1"; $("calInfo").textContent = msg + " Validez si la maquette colle à la photo."; clearTimeout(calMsgT); calMsgT = setTimeout(() => { delete $("calInfo").dataset.keep; calUI(); }, 8000);
   toast(msg); }
 
+// ---------- base de l'artifact : caméras (gardées partout, lisibles par Claude) et galerie des rendus
+let DB = null, dbSeen = null;
+function camBody(c){ const o = {}; ["name", "pos", "target", "lens", "ar", "photo", "pts", "sent"].forEach(k => { if (c[k] !== undefined) o[k] = c[k]; }); o.t = c.t || +String(c.id).replace(/\D/g, "").slice(0, 13) || Date.now(); return o; }
+async function dbCam(x){ if (!DB) return; try { if (x && x.del) await DB.collection("cameras").doc(x.del).delete(); else if (x && x.id) await DB.collection("cameras").doc(x.id).set(camBody(x)); }
+  catch (e) { if (e && e.code === "invalid_argument") toast("Caméras gardées seulement sur cet appareil (pas le droit d'écrire ici)."); } }
+let GALDB = [];
+(async () => { try { const d = await window.claude?.use?.("db"); if (!d) return; DB = d;
+  DB.collection("cameras").onSnapshot(snap => {
+    const remote = snap.docs.filter(x => x.exists).map(x => Object.assign({id: x.id}, x.data())), rIds = new Set(remote.map(r => r.id));
+    const first = dbSeen === null, local = first ? cams.filter(c => !rIds.has(c.id)) : [];
+    // au premier passage, les caméras de cet appareil (ou de la publication) qui manquent dans la base y sont copiées
+    cams = remote.concat(local).sort((a, b) => (a.t || 0) - (b.t || 0)); dbSeen = rIds;
+    try { localStorage.setItem(CKEY, JSON.stringify(cams)); } catch (e) {} strip(); badge();
+    if (first) local.reduce((p, c) => p.then(() => dbCam(c)), Promise.resolve());
+  }, () => {});
+  DB.collection("galerie").onSnapshot(snap => { GALDB = snap.docs.filter(x => x.exists).map(x => Object.assign({id: x.id}, x.data())); galSync(); }, () => {});
+} catch (e) {} })();
+
+// ---------- galerie : rendus Blender et Krea, rangés par caméra
+const KIND = {blender: "Blender", krea: "Krea", photo: "Photo", lumion: "Lumion"};
+let GAL = [], galF = "tout", lbList = [], lbI = 0, lbCmpOn = false;
+function galSrc(g){ return g.src || (g.asset ? "/_blob/" + g.asset : g.url && /^(https:|\/_blob\/)/.test(g.url) ? g.url : ""); }
+function galSync(){
+  const emb = (window.GALLERY || []).concat(RENDERS.map(r => ({id: r.id, kind: "krea", title: r.title, src: r.src, cam: r.cam && r.cam.id, camName: r.cam && r.cam.name})));
+  const seen = new Set(); GAL = GALDB.concat(emb).filter(g => galSrc(g) && !seen.has(g.id) && seen.add(g.id)).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  $("gBadge").hidden = !GAL.length; $("gBadge").textContent = GAL.length; if (!$("gal").hidden) galRender(); if (camEdit) rendersRow(curCam()); }
+function galCamName(g){ const c = cams.find(x => x.id === g.cam); return (c && c.name) || g.camName || "Sans caméra"; }
+function galRender(){ const vs = [...new Set(GAL.map(g => g.version).filter(Boolean))];
+  const F = [["tout", "Tout"], ["krea", "Krea"], ["blender", "Blender"]].concat(vs.map(v => ["v:" + v, "Version " + v]));
+  $("galF").innerHTML = ""; F.forEach(([k, t]) => { const b = document.createElement("button"); b.textContent = t; b.className = galF === k ? "on" : ""; b.onclick = () => { galF = k; galRender(); }; $("galF").appendChild(b); });
+  const list = GAL.filter(g => galF === "tout" || g.kind === galF || (galF.startsWith("v:") && g.version === galF.slice(2)));
+  $("galT").textContent = "Galerie · " + list.length; const body = $("galBody"); body.innerHTML = "";
+  if (!list.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = GAL.length ? "Aucune image pour ce filtre." : "Pas encore d'image. Les rendus Blender et Krea que je fais pour ce projet arriveront ici, rangés par caméra."; body.appendChild(e); return; }
+  const groups = {}; list.forEach(g => (groups[g.cam || "_"] = groups[g.cam || "_"] || []).push(g));
+  Object.keys(groups).forEach(k => { const h = document.createElement("h3"), sp = document.createElement("span"); sp.textContent = "📷 " + galCamName(groups[k][0]); h.appendChild(sp);
+    if (cams.some(x => x.id === k)) { const b = document.createElement("button"); b.textContent = "Voir dans la 3D"; b.onclick = () => { galClose(); openCam(k); }; h.appendChild(b); }
+    body.appendChild(h); const gg = document.createElement("div"); gg.className = "gg";
+    groups[k].forEach(g => { const f = document.createElement("figure"), im = document.createElement("img"), cap = document.createElement("figcaption");
+      im.loading = "lazy"; im.src = galSrc(g); im.alt = (KIND[g.kind] || "Image") + " " + (g.title || "");
+      const i1 = document.createElement("i"); i1.className = g.kind === "krea" ? "k" : ""; i1.textContent = KIND[g.kind] || "Image"; cap.appendChild(i1);
+      [g.title, g.version ? "v. " + g.version : null].filter(Boolean).forEach(t => { const i = document.createElement("i"); i.textContent = t; cap.appendChild(i); });
+      f.append(im, cap); f.onclick = () => lbOpen(list, list.indexOf(g)); gg.appendChild(f); });
+    body.appendChild(gg); }); }
+function galOpen(){ closeSheets(); $("gal").hidden = false; galRender(); }
+function galClose(){ $("gal").hidden = true; }
+$("bGal").onclick = galOpen; $("galX").onclick = galClose;
+function lbPair(g){ return GAL.find(x => x !== g && x.cam && x.cam === g.cam && x.kind !== g.kind && (x.kind === "blender" || g.kind === "blender") && (x.version || "") === (g.version || "")); }
+function lbShow(){ const g = lbList[lbI]; if (!g) return; const p = lbPair(g);
+  $("lbA").src = galSrc(g); $("lbInfo").textContent = (KIND[g.kind] || "Image") + (g.title ? " · " + g.title : "") + " — 📷 " + galCamName(g) + (g.version ? " · version " + g.version : "") + "  (" + (lbI + 1) + "/" + lbList.length + ")";
+  $("lbCmpB").hidden = !p; if (!p) lbCmpOn = false; $("lbCmpB").classList.toggle("on", lbCmpOn); $("lbCmp").hidden = $("lbLine").hidden = $("lbCmpRow").hidden = !lbCmpOn;
+  if (lbCmpOn) { const bl = g.kind === "blender" ? g : p, kr = g.kind === "blender" ? p : g; $("lbA").src = galSrc(bl); $("lbB").src = galSrc(kr); lbCut(); }
+  $("lbCam").hidden = !cams.some(x => x.id === g.cam); $("lbPrev").disabled = lbI === 0; $("lbNext").disabled = lbI >= lbList.length - 1; }
+function lbCut(){ const v = +$("lbR").value; $("lbCmp").style.clipPath = "inset(0 0 0 " + v + "%)"; $("lbLine").style.left = v + "%"; }
+function lbOpen(list, i){ lbList = list; lbI = Math.max(0, i); lbCmpOn = false; $("lb").hidden = false; lbShow(); }
+$("lbR").oninput = lbCut; $("lbX").onclick = () => { $("lb").hidden = true; };
+$("lbPrev").onclick = () => { if (lbI > 0) { lbI--; lbShow(); } }; $("lbNext").onclick = () => { if (lbI < lbList.length - 1) { lbI++; lbShow(); } };
+$("lbCmpB").onclick = () => { lbCmpOn = !lbCmpOn; lbShow(); };
+$("lbCam").onclick = () => { const g = lbList[lbI]; $("lb").hidden = true; galClose(); openCam(g.cam); $("ovR").value = 100; setOverlay(galSrc(g), KIND[g.kind] || "Image"); };
+let lbX0 = null; $("lbStage").addEventListener("pointerdown", e => { lbX0 = lbCmpOn ? null : e.clientX; });
+$("lbStage").addEventListener("pointerup", e => { if (lbX0 == null) return; const dx = e.clientX - lbX0; lbX0 = null; if (Math.abs(dx) > 50) (dx < 0 ? $("lbNext") : $("lbPrev")).click(); });
+addEventListener("keydown", e => { if ($("lb").hidden) return; if (e.key === "ArrowLeft") $("lbPrev").click(); if (e.key === "ArrowRight") $("lbNext").click(); if (e.key === "Escape") $("lbX").click(); });
+galSync();
+
 // ---------- mise en page : la 3D reste visible au-dessus du panneau ouvert (téléphone surtout)
 function layout(){ const H = innerHeight, vis = el => el && !el.hidden && getComputedStyle(el).display !== "none";
   const cb = $("camBar"), sb = $("sunBar"), tb = $("tb"), tbTop = tb.style.visibility === "hidden" ? H : tb.getBoundingClientRect().top;
@@ -2897,7 +2989,7 @@ $("kOk").onclick = async () => { const c = curCam(); if (!c) return;
     "soleil=" + (SUN.real ? sunMoment() : "ambiance"), "cadre=" + (c.ar || 1.6).toFixed(3), v ? "version=" + v : null].filter(Boolean).join("; ");
   const note = $("kNote").value.trim();
   const txt = "Demande de rendu Krea (visionneuse) :\nK. [krea:cam:" + c.pos.map(x => (+x).toFixed(2)).join(",") + ">" + c.target.map(x => (+x).toFixed(2)).join(",") + "|" + c.lens + "mm] " + prm + (note ? "\nRemarque : " + note : "");
-  try { const anchor = await CM.anchorFor($("title")); await CM.sendToClaude({anchor, text: txt}); c.sent = true; saveCams(); $("kNote").value = ""; closeSheets();
+  try { const anchor = await CM.anchorFor($("title")); await CM.sendToClaude({anchor, text: txt}); c.sent = true; saveCams(c); $("kNote").value = ""; closeSheets();
     toast("Demande envoyée. Le rendu arrivera dans la conversation et sous cette caméra."); }
   catch (e) { toast(e && e.code === "consent_required" ? "Autorisez la page à commenter, puis réessayez." : "L'envoi a échoué (" + (e && e.code || "erreur") + ")."); } };
 
@@ -3029,6 +3121,15 @@ def cmd_viewer(a):
             rs.append({"id": r_.get("id") or os.path.basename(r_["file"]), "title": r_.get("title", "Rendu Krea"), "cam": r_["cam"],
                        "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()})
         ex["RENDERS"] = rs
+    if getattr(a, "galerie", None) and os.path.exists(a.galerie):
+        from PIL import Image
+        import io
+        gs = []
+        for i, g_ in enumerate(json.load(open(a.galerie))):
+            im = Image.open(g_["file"]).convert("RGB"); im.thumbnail((1800, 1800)); buf = io.BytesIO(); im.save(buf, "JPEG", quality=85)
+            gs.append({k: g_[k] for k in ("cam", "camName", "kind", "title", "version", "date") if k in g_} | {"id": g_.get("id") or f"g{i + 1}",
+                       "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()})
+        ex["GALLERY"] = gs
     open(os.path.join(a.out, "extras.js"), "w").write("".join(f"window.{k}=" + json.dumps(v, ensure_ascii=False).replace("<", "\\u003c") + ";\n" for k, v in ex.items()) or "\n")
     qs = json.load(open(a.questions)) if a.questions and os.path.exists(a.questions) else []
     open(os.path.join(a.out, "questions.js"), "w").write("window.QUESTIONS=" + json.dumps(qs, ensure_ascii=False).replace("<", "\\u003c") + ";\n")
@@ -3405,6 +3506,7 @@ def main():
     p.add_argument("--questions", help="questions.json : [{id, title, text, at:[x,y,z] (maquette), view, plan:{sheet, x, y} (dessin)}]")
     p.add_argument("--config", help="config.json du projet : nord réel (geo) pour la boussole et le soleil")
     p.add_argument("--cameras", help="cameras_rendu.json : caméras déjà posées, gardées d'une publication à l'autre")
+    p.add_argument("--galerie", help="galerie.json embarquée (essai sans base) : [{file, kind: blender|krea, cam, camName, title, version, date}]")
     p.add_argument("--renders", help="renders.json : [{file, title, cam:{id, name, pos, target, lens, ar, photo}}] rendus Krea à montrer sous leur caméra")
     p = sp.add_parser("pack"); p.add_argument("config"); p.add_argument("--out", default="sauvegarde")
     p = sp.add_parser("unpack"); p.add_argument("parts", nargs="+"); p.add_argument("--out", default="projet")

@@ -26,7 +26,7 @@ Tout passe par un seul script, `plan3d.py`, dans le dépôt GitHub privé `afouh
 | `docs/config.md` | avant d'écrire ou de corriger `config.json` : formats DWG/PDF, inspection, hauteurs, toutes les clés (murs, baies, toits, abords, matériaux, textures), lecture des façades, rives et angles |
 | `docs/phases.md` | avant la première phase : contrôles, planches, visionneuse, questions, traitement des commentaires, corrections fréquentes |
 | `docs/versions-sauvegarde.md` | versions A/B/C pour le client, sauvegarde après chaque phase, « reprends le projet … » |
-| `docs/rendus.md` | livraison (FBX Lumion…), rendu Blender gratuit, **rendus Krea demandés depuis la visionneuse**, **calage d'une caméra sur une photo** (c'est toi qui cales, il valide la superposition) |
+| `docs/rendus.md` | livraison (FBX Lumion…), rendu Blender gratuit, **rendus Krea demandés depuis la visionneuse**, **calage d'une caméra sur une photo** (c'est toi qui cales, il valide la superposition), **caméras gardées et galerie des rendus** (base de la visionneuse) |
 
 ## 1. Préparer l'environnement
 
@@ -57,7 +57,7 @@ python3 plan3d.py calage grille|reperes|resoudre …   # caler une caméra sur u
 
 Les commentaires de l'utilisateur arrivent comme commentaires sur l'artifact (read_comments), une ligne chacun :
 - `[pt:x,y,z|objet]` : un point de la maquette ; `[plan:k:X,Y (planche)]` : un point d'une planche ou d'une photo ; `[réponse question n]` ;
-- `C1. [cam:…|28mm]` : une caméra de rendu (`plan3d.py cams`) ;
+- `C1. [cam:…|28mm]` : une caméra de rendu (`plan3d.py cams`). Les caméras sont aussi gardées dans la base de la visionneuse : `db_list cameras` (`docs/rendus.md` §10) ;
 - `K. [krea:cam:…] mode=…; ambiance=…; soleil=…` : **une demande de rendu Krea**, à traiter tout de suite selon `docs/rendus.md` §8.
 
 ## Limites actuelles
