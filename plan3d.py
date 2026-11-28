@@ -2282,7 +2282,10 @@ body.pan #toast{top:calc(110px + env(safe-area-inset-top));bottom:auto}
 .sheet button.on,#camBar .row button.on,#sunBar button.on,#gal header button.on,#galSub button.on,#plans .bar button.on{background:light-dark(#fbebe5,#3a2620)!important;border-color:var(--acc)!important;color:var(--ink)!important;box-shadow:inset 0 0 0 1px var(--acc)}
 #fabSend{position:fixed;z-index:9;right:12px;bottom:calc(var(--tb) + 12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;min-height:50px;padding:0 16px 0 14px;border:0;border-radius:25px;background:var(--note);color:#fff;font:700 14px system-ui;box-shadow:0 6px 18px rgba(0,0,0,.28);cursor:pointer}
 #fabSend svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2}#fabSend b{background:#fff;color:var(--note);border-radius:11px;min-width:22px;height:22px;line-height:22px;font-size:12px;text-align:center;padding:0 5px}
-body.pan #fabSend,body.camon #fabSend{display:none}
+body.pan #fabSend,body.pan #fabNote{bottom:calc(var(--pb) + 10px)}
+#fabNote{position:fixed;z-index:9;left:12px;bottom:calc(var(--tb) + 12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:7px;min-height:46px;padding:0 15px 0 12px;border:1px solid var(--line);border-radius:23px;background:var(--bar);color:var(--ink);font:700 13.5px system-ui;box-shadow:0 6px 18px rgba(0,0,0,.18);cursor:pointer}
+#fabNote svg{width:20px;height:20px;fill:none;stroke:var(--acc);stroke-width:2}#fabNote.on{background:var(--acc);border-color:var(--acc);color:#fff}#fabNote.on svg{stroke:#fff}
+body.client #fabNote,body.split #fabNote{display:none}body.galon #fabNote,body.galon #fabSend{display:none}
 #pdfBar{display:flex;gap:6px;align-items:center;padding:8px 10px;background:light-dark(#eef3fb,#1c2533);border-bottom:1px solid var(--line);font-size:13px}#pdfBar span{flex:1}
 #pdfBar select{font:inherit;min-height:38px;border-radius:10px;border:1px solid var(--line);background:inherit;color:inherit}#pdfBar button.pri{background:var(--note);border-color:var(--note);color:#fff}
 #galBody figure.sel{outline:3px solid var(--note);outline-offset:-3px}#galBody figure .ck{position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font:700 15px/26px system-ui;text-align:center}
@@ -2302,7 +2305,7 @@ body.pan #fabSend,body.camon #fabSend{display:none}
 #intro .card b{display:block;font-size:16px;margin-bottom:6px}#intro .card p{margin:0 0 12px;font-size:14.5px;line-height:1.45}
 #intro .dots{display:flex;gap:6px;margin-bottom:10px}#intro .dots i{width:7px;height:7px;border-radius:50%;background:var(--line)}#intro .dots i.on{background:var(--acc)}
 #intro .row{display:flex;gap:8px}#intro button{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit;font:600 14px system-ui}#intro button.pri{background:var(--note);border-color:var(--note);color:#fff}
-#gal{position:fixed;inset:0;z-index:30;background:var(--bg,light-dark(#f4f5f6,#14171b));display:flex;flex-direction:column}
+#gal{position:fixed;left:0;right:0;top:0;bottom:calc(var(--tb) + env(safe-area-inset-bottom));z-index:8;background:var(--bg,light-dark(#f4f5f6,#14171b));display:flex;flex-direction:column}
 #gal header{display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 10px 8px;border-bottom:1px solid var(--line);background:var(--bar)}
 #gal header b{font-size:15px;white-space:nowrap}#gal header .chips{flex:1;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
 #gal button{font:600 13px system-ui;min-height:40px;padding:0 12px;border-radius:20px;border:1px solid var(--line);background:light-dark(#fff,#20262d);color:var(--ink);flex:none;cursor:pointer}
@@ -2456,6 +2459,7 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
   <button id="bNote" hidden><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z"/><path d="M10 10h4M12 8v4"/></svg>Commenter</button>
   <button id="bSend" hidden><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/></svg>Envoyer<span class="badge" id="nBadge" hidden></span></button>
 </nav>
+<button id="fabNote" aria-label="Commenter"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z"/><path d="M10 10h4M12 8v4"/></svg><span id="fabNoteT">Commenter</span></button>
 <button id="fabSend" hidden aria-label="Envoyer à Claude"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/></svg><span>Envoyer</span><b id="fabN">0</b></button>
 <div id="gal" hidden role="dialog" aria-label="Galerie des rendus">
   <header><b>Rendus</b><div class="chips" id="galTabs"><button data-t="img" class="on">Images</button><button data-t="cam">Caméras</button><button data-t="dem">Demandes<span id="demN"></span></button></div><button id="galX" aria-label="Fermer">✕</button></header>
@@ -2530,7 +2534,7 @@ function toDoc(v){ const p = v.clone().project(cam); if (p.z > 1 || Math.abs(p.x
 
 // ---------- feuilles (menus) : une seule ouverte à la fois
 const sheets = ["mViews", "mQ", "mNote", "mSend", "mKrea", "mBatch", "mProj", "mNotes", "mMat", "mProps"].map($);
-function openSheet(el){ sheets.forEach(s => s.classList.toggle("open", s === el && !el.classList.contains("open"))); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
+function openSheet(el){ if (typeof galClose === "function" && !$("gal").hidden) galClose(); sheets.forEach(s => s.classList.toggle("open", s === el && !el.classList.contains("open"))); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
 function closeSheets(){ if (typeof micStop === "function") micStop(); sheets.forEach(s => s.classList.remove("open")); document.body.classList.remove("krea"); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
 function syncTb(){ $("bViews").classList.toggle("on", $("mViews").classList.contains("open")); $("bQ").classList.toggle("on", $("mQ").classList.contains("open"));
   if ($("bNotes")) $("bNotes").classList.toggle("on", $("mNotes").classList.contains("open") || $("mQ").classList.contains("open") || $("mNote").classList.contains("open") || (typeof noteMode !== "undefined" && noteMode)); }
@@ -2554,7 +2558,7 @@ function showSheet(i){ curSheet = i; sel.value = i; sImg.onload = fitS; sImg.src
   if (SH[i].overlay) { sOvImg.src = SH[i].overlay; $("sOv").disabled = false; } else { sOvImg.removeAttribute("src"); $("sOv").disabled = true; sBox.classList.remove("ov"); $("sOv").classList.remove("on"); } dirty = true; }
 sel.onchange = () => showSheet(+sel.value); $("sFit").onclick = fitS;
 $("sOv").onclick = () => { sBox.classList.toggle("ov"); $("sOv").classList.toggle("on"); };
-function setSplit(on){ document.body.classList.toggle("split", on); $("bPlans").classList.toggle("on", on);
+function setSplit(on){ if (on && typeof galClose === "function") galClose(); document.body.classList.toggle("split", on); $("bPlans").classList.toggle("on", on);
   if (on && curSheet < 0) { const k = SH.findIndex(s => s.view === curView); showSheet(k >= 0 ? k : 0); }
   setTimeout(() => { resize(); fitS(); }, 40); }
 $("bPlans").onclick = () => setSplit(!document.body.classList.contains("split"));
@@ -2602,9 +2606,9 @@ let notes = []; try { notes = JSON.parse(localStorage.getItem(KEY) || "[]"); } c
 function saveNotes(){ try { localStorage.setItem(KEY, JSON.stringify(notes)); } catch (e) {} renderMarks(); badge(); }
 function pendingCams(){ return (cams || []).filter(c => !c.sent); }
 function badge(){ const n = notes.length + pendingCams().length, b = $("nBadge"); b.hidden = !n; b.textContent = n; $("bSend").disabled = !n;
-  if ($("fabSend")) { $("fabSend").hidden = !n || !$("camBar").hidden; $("fabN").textContent = n; $("ntBadge").hidden = !notes.length; $("ntBadge").textContent = notes.length; } }
+  if ($("fabSend")) { $("fabSend").hidden = !n; $("fabN").textContent = n; $("ntBadge").hidden = !notes.length; $("ntBadge").textContent = notes.length; } }
 let noteMode = false, editing = null, pending = null;
-$("bNote").onclick = () => { noteMode = !noteMode; $("bNote").classList.toggle("on", noteMode); closeSheets();
+$("bNote").onclick = () => { noteMode = !noteMode; $("bNote").classList.toggle("on", noteMode); closeSheets(); if (typeof fabNoteSync === "function") fabNoteSync();
   toast(noteMode ? "Touchez l'endroit à commenter, sur la maquette ou sur un plan." : "Mode commentaire désactivé."); };
 function newNote(p){ pending = p; editing = null; $("nT").textContent = p.q ? "Réponse à la question " + p.q : "Nouveau commentaire"; $("nW").textContent = p.where || "";
   $("nX").value = ""; $("nDel").hidden = true; openSheet($("mNote")); setTimeout(() => $("nX").focus(), 50); }
@@ -2612,7 +2616,7 @@ function editNote(i){ editing = i; pending = null; const n = notes[i]; $("nT").t
   $("nX").value = n.text; $("nDel").hidden = false; openSheet($("mNote")); }
 $("nOk").onclick = () => { const t = $("nX").value.trim(); if (!t) { $("nX").focus(); return; }
   if (editing !== null) notes[editing].text = t; else notes.push(Object.assign({}, pending, {text: t, id: Date.now()}, (window.VERSIONS || []).length > 1 ? {ver: curVersion} : {}));
-  saveNotes(); closeSheets(); noteMode = false; $("bNote").classList.remove("on"); toast("Commentaire ajouté. Envoyez-les tous quand vous avez fini."); };
+  saveNotes(); closeSheets(); noteMode = false; $("bNote").classList.remove("on"); if (typeof fabNoteSync === "function") fabNoteSync(); toast("Commentaire ajouté. Envoyez-les tous quand vous avez fini."); };
 $("nDel").onclick = () => { if (editing !== null) { notes.splice(editing, 1); saveNotes(); } closeSheets(); };
 $("nCancel").onclick = () => closeSheets();
 
@@ -3033,9 +3037,9 @@ function galRender(){ $("galSub").hidden = galTab !== "img";
       f.append(im, cap); if (PDFSEL) { const ck = document.createElement("span"); ck.className = "ck"; ck.textContent = PDFSEL.has(g.id) ? "✓" : ""; f.appendChild(ck); f.classList.toggle("sel", PDFSEL.has(g.id)); }
       f.onclick = () => { if (PDFSEL) { PDFSEL.has(g.id) ? PDFSEL.delete(g.id) : PDFSEL.add(g.id); pdfSync(); galRender(); return; } lbOpen(list, list.indexOf(g)); }; gg.appendChild(f); });
     body.appendChild(gg); }); }
-function galOpen(t){ closeSheets(); if (t) { galTab = t; document.querySelectorAll("#galTabs button").forEach(x => x.classList.toggle("on", x.dataset.t === t)); } $("gal").hidden = false; galRender(); }
-function galClose(){ $("gal").hidden = true; }
-$("bGal").onclick = () => galOpen(); $("galX").onclick = galClose;
+function galOpen(t){ closeSheets(); if (document.body.classList.contains("split")) setSplit(false); if (t) { galTab = t; document.querySelectorAll("#galTabs button").forEach(x => x.classList.toggle("on", x.dataset.t === t)); } $("gal").hidden = false; document.body.classList.add("galon"); $("bGal").classList.add("on"); galRender(); }
+function galClose(){ $("gal").hidden = true; $("bGal").classList.remove("on"); document.body.classList.remove("galon"); }
+$("bGal").onclick = () => { if (!$("gal").hidden) { galClose(); return; } galOpen(); $("bGal").classList.add("on"); }; $("galX").onclick = galClose;
 function lbPair(g){ return GAL.find(x => x !== g && x.cam && x.cam === g.cam && x.kind !== g.kind && (x.kind === "blender" || g.kind === "blender") && (x.version || "") === (g.version || ""))
   || GAL.find(x => x !== g && x.cam && x.cam === g.cam && x.kind === g.kind && (x.version || "A") !== (g.version || "A")); }
 function lbShow(){ const g = lbList[lbI]; if (!g) return; const p = lbPair(g);
@@ -3151,6 +3155,8 @@ $("ntAdd").onclick = () => { closeSheets(); if (!noteMode) $("bNote").click(); s
 $("ntQ").onclick = () => { closeSheets(); $("bQ").click(); };
 $("ntSend").onclick = () => { closeSheets(); $("bSend").click(); };
 $("fabSend").onclick = () => $("bSend").click();
+$("fabNote").onclick = () => { closeSheets(); if (typeof galClose === "function") galClose(); $("bNote").click(); };
+function fabNoteSync(){ const on = typeof noteMode !== "undefined" && noteMode; $("fabNote").classList.toggle("on", on); $("fabNoteT").textContent = on ? "Touchez l'endroit… (annuler)" : "Commenter"; }
 badge();
 
 // ---------- essai de matériaux en direct
