@@ -2207,6 +2207,8 @@ body.camon #layer{display:none}body.camon #toast{top:calc(104px + env(safe-area-
 #frameG span{position:absolute;left:6px;top:6px;max-width:calc(100% - 12px);font:600 12.5px system-ui;color:#fff;background:rgba(0,0,0,.55);padding:3px 8px;border-radius:7px;z-index:2}
 #stage{position:fixed;left:0;right:0;top:0;bottom:calc(var(--tb) + env(safe-area-inset-bottom));touch-action:none}
 body.pan #stage{bottom:var(--pb)}body.camon #stage{top:calc(100px + env(safe-area-inset-top))}
+#kAmb button{min-height:46px;font-size:13px;line-height:1.15;padding:2px 6px}
+.sheet .kSum{font-size:13px;font-weight:600;margin:8px 0 2px}
 .sheet .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.sheet .chips button{flex:none;border-radius:20px}
 #bSun{position:fixed;z-index:5;top:calc(60px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border-radius:50%;background:var(--bar);border:1px solid var(--line);font-size:20px;padding:0;cursor:pointer;color:var(--ink)}
 #bSun.on{background:#f2b33d;border-color:#f2b33d}
@@ -2306,10 +2308,10 @@ body.krea #camBar,body.krea #sunBar{display:none}
 
 <div class="sheet" id="mKrea" role="dialog"><h2 id="kT">Rendu Krea</h2>
   <div class="grid2"><button id="kModeB" class="on">Bâtiment seul</button><button id="kModeP">Dans une photo</button></div>
-  <div id="kPhotoBox" hidden style="margin-top:8px"><select id="kPhoto" aria-label="Photo"></select>
+  <div id="kPhotoBox" hidden style="margin-top:8px"><div class="small" id="kNoPhoto" hidden>Aucune photo dans cette visionneuse. Envoie-moi ta photo dans la conversation : je cale la caméra dessus et je l'ajoute ici.</div><select id="kPhoto" aria-label="Photo"></select>
     <div class="row" style="margin-top:6px"><button id="kCalib">Caler la caméra sur la photo</button></div><div class="small" id="kCalibInfo"></div></div>
-  <h2 style="margin-top:10px">Ambiance</h2><div class="chips" id="kAmb"></div>
-  <div class="small" id="kSun"></div>
+  <h2 style="margin-top:10px">Ambiance</h2><div class="grid" id="kAmb"></div>
+  <div class="small" id="kSun"></div><div class="kSum" id="kSum"></div>
   <textarea id="kNote" placeholder="Remarque (facultatif) : haie taillée devant, voiture dans l'allée…" style="min-height:46px;margin-bottom:4px"></textarea>
   <div class="small">Une image = des crédits Krea. Le rendu arrive dans la conversation et sous la caméra.</div>
   <div class="row" style="position:sticky;bottom:-10px;background:var(--bar);padding:6px 0 2px"><button id="kOk" class="pri">Demander le rendu</button><button id="kCancel">Annuler</button></div></div>
@@ -2859,7 +2861,7 @@ const AMB = [["soleil", "Ensoleillé"], ["doux", "Ciel doux"], ["couchant", "Cou
 let K = {mode: "batiment", photo: PH.length ? PH[0].i : null, amb: "soleil"};
 AMB.forEach(([k, t]) => { const b = document.createElement("button"); b.textContent = t; b.dataset.k = k; b.onclick = () => { K.amb = k; kSync(); }; $("kAmb").appendChild(b); });
 PH.forEach(x => { const o = document.createElement("option"); o.value = x.i; o.textContent = x.s.name.replace(/^Photo [^—]*— /, ""); $("kPhoto").appendChild(o); });
-if (!PH.length) { $("kModeP").disabled = true; $("kModeP").title = "Aucune photo jointe à la maquette"; }
+
 function curCam(){ return camEdit && camEdit.id ? cams.find(x => x.id === camEdit.id) : null; }
 function kSync(){ const c = curCam();
   $("kModeB").classList.toggle("on", K.mode === "batiment"); $("kModeP").classList.toggle("on", K.mode === "photo"); $("kPhotoBox").hidden = K.mode !== "photo";
@@ -2871,6 +2873,9 @@ function kSync(){ const c = curCam();
   $("kCalib").textContent = calOk ? "Reprendre le calage" : "Caler la caméra sur la photo";
   $("kSun").textContent = SUN.real ? "Soleil : le " + new Date(SUN.date + "T12:00").toLocaleDateString("fr-BE", {day: "numeric", month: "long"}) + " à " + hLabel(SUN.hr) + (GEO ? ", orienté sur le vrai nord" : "") + " (réglable avec ☀)."
     : K.mode === "photo" ? "Lumière : celle de la photo." : "Lumière : celle de l'ambiance choisie (ou le vrai soleil, avec ☀).";
+  $("kNoPhoto").hidden = PH.length > 0; $("kPhoto").hidden = !PH.length; $("kCalib").parentNode.hidden = !PH.length; if (!PH.length) $("kCalibInfo").textContent = "";
+  const an = (AMB.find(a_ => a_[0] === K.amb) || [, ""])[1];
+  $("kSum").textContent = "Votre choix : " + (K.mode === "photo" ? "dans une photo" : "bâtiment seul") + " · " + an.toLowerCase();
   $("kOk").disabled = K.mode === "photo" && !calOk; }
 function openKrea(mode){ const c = curCam(); if (!c) return; if (mode) K.mode = mode; if (K.mode === "photo" && K.amb === "soleil") K.amb = "photo";
   $("kT").textContent = "Rendu Krea — " + (c.name || "caméra"); kSync(); openSheet($("mKrea")); document.body.classList.add("krea"); }
