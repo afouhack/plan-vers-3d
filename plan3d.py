@@ -2256,6 +2256,11 @@ body.split #stage{bottom:calc(50% + var(--tb) / 2 + env(safe-area-inset-bottom) 
 #compass{position:fixed;z-index:5;top:calc(8px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border-radius:50%;background:var(--bar);border:1px solid var(--line);padding:0;cursor:pointer;color:var(--ink)}
 #compass svg{width:100%;height:100%;display:block}#compass .n{fill:var(--acc)}
 [hidden]{display:none!important}
+body.client #bPlans,body.client #bNotes,body.client #fabSend,body.client #camStrip .add,body.client #galTabs button[data-t=cam],body.client #galTabs button[data-t=dem],body.client #galPdf,body.client #pdfBar,
+body.client #lbAnn,body.client #lbSel,body.client #galBatch,body.client .tools,body.client #mViews .cutRow,body.client #intro,body.client #cKrea,body.client #cDel,body.client #cSave,body.client #fmtRow,body.client #cEye,body.client #cLens,body.client #cLv,body.client #cName,body.client #calRow,body.client #calInfo{display:none!important}
+body.client #title::after{content:""}body.client #title{cursor:default}
+#clientTag{position:fixed;z-index:5;left:10px;top:calc(46px + env(safe-area-inset-top));font:600 11.5px system-ui;background:var(--acc);color:#fff;border-radius:9px;padding:3px 9px;display:none}body.client #clientTag{display:block}
+body.client #camStrip{top:calc(74px + env(safe-area-inset-top))}
 body.pan #toast{top:calc(110px + env(safe-area-inset-top));bottom:auto}
 .sheet button.on,#camBar .row button.on,#sunBar button.on,#gal header button.on,#galSub button.on,#plans .bar button.on{background:light-dark(#fbebe5,#3a2620)!important;border-color:var(--acc)!important;color:var(--ink)!important;box-shadow:inset 0 0 0 1px var(--acc)}
 #fabSend{position:fixed;z-index:9;right:12px;bottom:calc(var(--tb) + 12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;min-height:50px;padding:0 16px 0 14px;border:0;border-radius:25px;background:var(--note);color:#fff;font:700 14px system-ui;box-shadow:0 6px 18px rgba(0,0,0,.28);cursor:pointer}
@@ -2334,6 +2339,7 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
   <div class="row"><b id="sunH" style="width:54px;font-size:13px">15 h 00</b><input type="range" id="sunHr" min="5" max="22" step="0.25" value="15" aria-label="Heure"></div>
   <div id="sunLbl"></div></div>
 <div class="hint" style="top:calc(116px + env(safe-area-inset-top))">Soleil</div><div class="hint" style="top:calc(54px + env(safe-area-inset-top))" id="hintN">Nord</div>
+<div id="clientTag">Présentation</div>
 <div id="intro" hidden><div class="card"><div class="dots" id="inDots"></div><b id="inT"></b><p id="inP"></p><div class="row"><button id="inSkip">Passer</button><button id="inNext" class="pri">Suivant</button></div></div></div>
 <button id="compass" aria-label="Boussole : orientation du projet"><svg viewBox="-22 -22 44 44"><g id="needle"><path class="n" d="M0-17l5 15H-5z"/><path d="M0 17l5-15H-5z" fill="currentColor" opacity=".35"/><text y="-6" text-anchor="middle" font-size="7" font-weight="700" fill="#fff" font-family="system-ui">N</text></g></svg></button>
 <div id="title">__TITLE__</div>
@@ -2348,10 +2354,11 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
   <button id="tRoof" class="on">Toiture</button><button id="tSite" class="on">Abords</button><button id="tGlass" class="on">Vitrages</button></div>
   <div id="saveBox" style="margin-top:12px;display:none;gap:8px;flex-wrap:wrap"></div>
   <div id="verBox" hidden><h2 style="margin-top:12px">Versions du projet</h2><div class="grid" id="verGrid"></div></div>
-  <h2 style="margin-top:10px">Outils</h2><div class="grid">
+  <div class="tools"><h2 style="margin-top:10px">Outils</h2><div class="grid">
   <button id="tCutH">Coupe horizontale</button><button id="tCutV">Coupe verticale</button><button id="tMeas">Mesurer</button></div>
   <div class="row" style="margin-top:6px"><button id="tMat">🎨 Essayer des matériaux</button><button id="tShot">📷 Image de la vue</button></div>
   <div class="row" style="margin-top:6px"><button id="tBatch">🎬 Rendus en lot (plusieurs caméras et versions)</button></div>
+  <div class="row" style="margin-top:6px"><button id="tClient">🤝 Lien de présentation pour le client</button></div></div>
 
   <input type="range" id="cutR" min="0" max="1000" value="300" hidden style="width:100%;margin-top:10px" aria-label="Position de la coupe"></div>
 
@@ -2435,7 +2442,7 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
     <div class="row"><input id="annNote" placeholder="Remarque pour Claude (ex. un arbre ici, enlever la voiture)" style="flex:1;min-height:42px;border-radius:10px;border:1px solid #444;background:#1b1b1b;color:#eee;padding:0 10px;font:15px system-ui"></div>
     <div class="row"><button id="annSend" style="background:var(--note);border-color:var(--note)">Envoyer à Claude</button><button id="annX">Annuler</button></div></div>
   <div id="lbBar"><div id="lbInfo"></div>
-    <div class="row" id="lbCmpRow" hidden><span>Blender</span><input type="range" id="lbR" min="0" max="100" value="50" aria-label="Comparer"><span>Krea</span></div>
+    <div class="row" id="lbCmpRow" hidden><span id="lbCmpL">Blender</span><input type="range" id="lbR" min="0" max="100" value="50" aria-label="Comparer"><span id="lbCmpR">Krea</span></div>
     <div class="row"><button id="lbPrev" aria-label="Précédente">◀</button><button id="lbCmpB">Comparer</button><button id="lbCam">Voir en 3D</button><button id="lbNext" aria-label="Suivante">▶</button><button id="lbX" aria-label="Fermer">✕</button></div>
     <div class="row"><button id="lbDl">⬇ Télécharger</button><button id="lbAnn">✏️ Annoter</button><button id="lbSel">☐ Planche</button></div></div></div>
 <div id="toast" role="status"></div>
@@ -2455,6 +2462,7 @@ const PARTS = {Toiture:"Toiture",Toit_plat:"Toit plat",Rives:"Planche de rive / 
   Joint_mortier:"Linteau",Dalle:"Dalle",Enduit_interieur:"Mur intérieur",Pelouse:"Pelouse",Voirie:"Voirie",Paves:"Pavés",Gravier:"Gravier",
   Haie:"Haie",Cloture:"Clôture",Voisins:"Voisin",VoisinsToit:"Toit du voisin",Pierre_bleue:"Pierre bleue",Arbres:"Arbre",Tronc:"Arbre"};
 const ROOF = /^(Toiture|Toit_plat|Rives|Zinc|Couvre_mur)$/;
+const CLIENT = !!window.CLIENT_MODE || /^#client/.test(location.hash); if (CLIENT) document.body.classList.add("client");
 const PJ = window.PROJET || null, COLP = PJ ? "projets/" + PJ.id + "/" : "";   // Atelier 3D : un projet parmi d'autres
 const ctxT = t => PJ ? "[projet:" + PJ.id + " — " + PJ.nom + "]\n" + t : t;
 const KEY = "maquette-notes:" + (PJ ? "atelier:" + PJ.id : document.title);
@@ -2759,7 +2767,8 @@ function newCam(){ closeSheets();
   const L = $("frameG").hidden ? last : +$("cLens").value;
   camEdit = {id: null}; calibK = null; frameAR = 1.6; setOverlay(null); showFrame(true); useLens(L); camBar(true, null); strip();
   toast("Cadrez la vue dans le rectangle (tourner, zoomer, déplacer), réglez la focale, puis Enregistrer."); }
-function openCam(id){ const c = cams.find(x => x.id === id); if (!c) return; closeSheets(); camEdit = {id}; calibK = null;
+function openCam(id){ const c = cams.find(x => x.id === id); if (!c) return; closeSheets();
+  if (CLIENT) { anim = null; frameAR = c.ar || 1.6; fly(M(...c.pos), M(...c.target)); cam.fov = 2 * Math.atan(18 / c.lens / Math.max(0.6, cam.aspect)) * 180 / Math.PI; cam.updateProjectionMatrix(); camEdit = null; document.querySelectorAll("#camStrip button").forEach(b => b.classList.toggle("on", b.textContent.includes(c.name))); return; } camEdit = {id}; calibK = null;
   frameAR = c.ar || 1.6; showFrame(true); useLens(c.lens); fly(M(...c.pos), M(...c.target)); camBar(true, c); strip();
   setOverlay(c.photo != null && SH[c.photo] ? SH[c.photo].src : null, "Photo"); }
 function freeView(){ camEdit = null; calibK = null; ptMode = 0; controls.enabled = true; controls.maxPolarAngle = Math.PI * 0.5; frameAR = 1.6; setOverlay(null); showFrame(false); camBar(false); strip(); }
@@ -3000,11 +3009,13 @@ function galRender(){ $("galSub").hidden = galTab !== "img";
 function galOpen(t){ closeSheets(); if (t) { galTab = t; document.querySelectorAll("#galTabs button").forEach(x => x.classList.toggle("on", x.dataset.t === t)); } $("gal").hidden = false; galRender(); }
 function galClose(){ $("gal").hidden = true; }
 $("bGal").onclick = () => galOpen(); $("galX").onclick = galClose;
-function lbPair(g){ return GAL.find(x => x !== g && x.cam && x.cam === g.cam && x.kind !== g.kind && (x.kind === "blender" || g.kind === "blender") && (x.version || "") === (g.version || "")); }
+function lbPair(g){ return GAL.find(x => x !== g && x.cam && x.cam === g.cam && x.kind !== g.kind && (x.kind === "blender" || g.kind === "blender") && (x.version || "") === (g.version || ""))
+  || GAL.find(x => x !== g && x.cam && x.cam === g.cam && x.kind === g.kind && (x.version || "A") !== (g.version || "A")); }
 function lbShow(){ const g = lbList[lbI]; if (!g) return; const p = lbPair(g);
   $("lbA").src = galThumb(g); $("lbAnn").hidden = g.kind === "pdf"; $("lbInfo").textContent = (KIND[g.kind] || "Image") + (g.title ? " · " + g.title : "") + " — 📷 " + galCamName(g) + (g.version ? " · version " + g.version : "") + "  (" + (lbI + 1) + "/" + lbList.length + ")";
   $("lbCmpB").hidden = !p; if (!p) lbCmpOn = false; $("lbCmpB").classList.toggle("on", lbCmpOn); $("lbCmp").hidden = $("lbLine").hidden = $("lbCmpRow").hidden = !lbCmpOn;
-  if (lbCmpOn) { const bl = g.kind === "blender" ? g : p, kr = g.kind === "blender" ? p : g; $("lbA").src = galSrc(bl); $("lbB").src = galSrc(kr); lbCut(); }
+  if (lbCmpOn) { const ver = p.kind === g.kind, a_ = ver ? ((g.version || "A") < (p.version || "A") ? g : p) : (g.kind === "blender" ? g : p), b_ = a_ === g ? p : g;
+    $("lbA").src = galSrc(a_); $("lbB").src = galSrc(b_); $("lbCmpL").textContent = ver ? "Version " + (a_.version || "A") : "Blender"; $("lbCmpR").textContent = ver ? "Version " + (b_.version || "A") : "Krea"; lbCut(); }
   $("lbCam").hidden = !cams.some(x => x.id === g.cam); $("lbPrev").disabled = lbI === 0; $("lbNext").disabled = lbI >= lbList.length - 1; }
 function lbCut(){ const v = +$("lbR").value; $("lbCmp").style.clipPath = "inset(0 0 0 " + v + "%)"; $("lbLine").style.left = v + "%"; }
 function lbOpen(list, i){ lbList = list; lbI = Math.max(0, i); lbCmpOn = false; $("lb").hidden = false; lbShow(); }
@@ -3096,7 +3107,8 @@ if (PJ && window.PROJETS) { document.body.classList.add("atelier");
       b.append(t, sm); b.className = p.id === PJ.id ? "on" : ""; b.onclick = () => { if (p.id === PJ.id) { closeSheets(); return; }
         try { localStorage.setItem("atelier:dernier", p.id); } catch (e) {} location.hash = p.id; location.reload(); }; L.appendChild(b); });
     openSheet($("mProj")); });
-  addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h && h !== PJ.id && window.PROJETS.some(p => p.id === h)) location.reload(); }); }
+  addEventListener("hashchange", () => { const h = location.hash.slice(1).replace(/^client-?/, ""); if (h && h !== PJ.id && window.PROJETS.some(p => p.id === h)) location.reload(); }); }
+if (CLIENT) document.body.classList.remove("atelier");
 
 // ---------- Notes : commenter, questions de Claude, brouillons, envoi
 function notesSheet(){ const L = $("ntList"); L.innerHTML = ""; const qn = (window.QUESTIONS || []).filter(q => !q.done).length;
@@ -3231,6 +3243,13 @@ $("annSend").onclick = async () => { if (!ANN) return; if (!CM || !CM.sendToClau
     toast("Annotation envoyée."); annClose(); }
   catch (e) { toast(e && e.code === "consent_required" ? "Autorisez la page à commenter, puis réessayez." : "L'envoi a échoué (" + (e && e.code || "erreur") + ")."); } };
 
+// ---------- lien de présentation pour le client
+$("tClient").onclick = async () => { const base = window.ATELIER_URL || "", link = base ? base + "#client-" + (PJ ? PJ.id : "") : "";
+  const msg = link ? link : "Ajoutez « #client » à la fin du lien de cette page.";
+  try { if (link && navigator.clipboard) { await navigator.clipboard.writeText(link); toast("Lien copié : partagez d'abord l'Atelier avec votre client (menu Partager de claude.ai), puis envoyez-lui ce lien."); return; } } catch (e) {}
+  toast(msg); };
+if (CLIENT) { try { localStorage.setItem("atelier:intro-vue", "1"); } catch (e) {} }
+
 // ---------- Rendus : Images / Caméras / Demandes (suivi)
 var galTab = "img", DEM = [];
 document.querySelectorAll("#galTabs button").forEach(b => b.onclick = () => { galTab = b.dataset.t; document.querySelectorAll("#galTabs button").forEach(x => x.classList.toggle("on", x === b)); galRender(); });
@@ -3348,8 +3367,9 @@ ATELIER_BOOT = """<div id="boot" style="position:fixed;inset:0;z-index:50;displa
     P = snap.docs.filter(d => d.exists).map(d => Object.assign({id: d.id}, d.data())).sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))); }
   catch (e) { msg("La liste des projets ne répond pas pour l'instant. Rouvrez la page dans un moment."); return; }
   if (!P.length) { msg("Aucun projet pour l'instant. Envoyez-moi les plans d'un projet dans une conversation : je l'ajoute ici."); return; }
-  let id = location.hash.slice(1); try { id = id || localStorage.getItem("atelier:dernier") || ""; } catch (e) {}
-  const pj = P.find(p => p.id === id) || P[0]; try { localStorage.setItem("atelier:dernier", pj.id); } catch (e) {}
+  let id = location.hash.slice(1); if (/^client/.test(id)) { window.CLIENT_MODE = true; id = id.replace(/^client-?/, ""); }
+  window.ATELIER_URL = "__ATELIER_URL__"; try { id = id || (window.CLIENT_MODE ? "" : localStorage.getItem("atelier:dernier")) || ""; } catch (e) {}
+  const pj = P.find(p => p.id === id) || P[0]; try { if (!window.CLIENT_MODE) localStorage.setItem("atelier:dernier", pj.id); } catch (e) {}
   window.PROJETS = P.map(p => ({id: p.id, nom: p.nom, phase: p.phase, date: p.date})); window.PROJET = {id: pj.id, nom: pj.nom || pj.id};
   document.title = (pj.titre || pj.nom || "Projet") + " — Atelier 3D"; document.getElementById("title").textContent = pj.titre || pj.nom || "Projet";
   try { for (const [i, a] of (pj.scripts || []).entries()) { msg("Chargement de « " + (pj.nom || pj.id) + " »… " + (i + 1) + "/" + pj.scripts.length);
@@ -3360,12 +3380,12 @@ ATELIER_BOOT = """<div id="boot" style="position:fixed;inset:0;z-index:50;displa
 })();
 </script>"""
 
-def atelier_html(html):
+def atelier_html(html, url=""):
     """Visionneuse en mode Atelier : les données du projet choisi sont chargées depuis la base et les fichiers de l'artifact."""
     for f in ("sheets", "questions", "variants", "model", "extras"):
         html = html.replace(f'<script src="{f}.js"></script>\n', "", 1)
     i = html.rindex("<script>\n{"); j = html.rindex("</script>")
-    return html[:i] + ATELIER_BOOT + '\n<script type="text/plain" id="app">\n' + html[i + len("<script>\n"):j] + "</script>" + html[j + len("</script>"):]
+    return html[:i] + ATELIER_BOOT.replace("__ATELIER_URL__", url) + '\n<script type="text/plain" id="app">\n' + html[i + len("<script>\n"):j] + "</script>" + html[j + len("</script>"):]
 
 def cmd_atelier(a):
     """Atelier 3D : prépare un projet pour l'appli unique.
@@ -3524,7 +3544,7 @@ def cmd_viewer(a):
     qs = json.load(open(a.questions)) if a.questions and os.path.exists(a.questions) else []
     open(os.path.join(a.out, "questions.js"), "w").write("window.QUESTIONS=" + json.dumps(qs, ensure_ascii=False).replace("<", "\\u003c") + ";\n")
     html_ = VIEWER_HTML.replace("__TITLE__", t)
-    open(os.path.join(a.out, "index.html"), "w").write(atelier_html(html_) if getattr(a, "atelier", False) else html_)
+    open(os.path.join(a.out, "index.html"), "w").write(atelier_html(html_, getattr(a, "atelier_url", "") or "") if getattr(a, "atelier", False) else html_)
     print(json.dumps({"index": os.path.join(a.out, "index.html"), "model": os.path.join(a.out, "model.js"),
                       "taille_mo": round(len(b64) / 1e6, 1)}))
 
@@ -3945,6 +3965,7 @@ def main():
     p.add_argument("--questions", help="questions.json : [{id, title, text, at:[x,y,z] (maquette), view, plan:{sheet, x, y} (dessin)}]")
     p.add_argument("--config", help="config.json du projet : nord réel (geo) pour la boussole et le soleil")
     p.add_argument("--cameras", help="cameras_rendu.json : caméras déjà posées, gardées d'une publication à l'autre")
+    p.add_argument("--atelier-url", help="adresse claude.ai de l'Atelier (pour le lien client)")
     p.add_argument("--atelier", action="store_true", help="page de l'Atelier 3D (appli unique) au lieu d'une visionneuse de projet")
     p.add_argument("--galerie", help="galerie.json embarquée (essai sans base) : [{file, kind: blender|krea, cam, camName, title, version, date}]")
     p.add_argument("--renders", help="renders.json : [{file, title, cam:{id, name, pos, target, lens, ar, photo}}] rendus Krea à montrer sous leur caméra")
