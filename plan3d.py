@@ -2261,6 +2261,10 @@ body.pan #toast{top:calc(110px + env(safe-area-inset-top));bottom:auto}
 #fabSend{position:fixed;z-index:9;right:12px;bottom:calc(var(--tb) + 12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;min-height:50px;padding:0 16px 0 14px;border:0;border-radius:25px;background:var(--note);color:#fff;font:700 14px system-ui;box-shadow:0 6px 18px rgba(0,0,0,.28);cursor:pointer}
 #fabSend svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2}#fabSend b{background:#fff;color:var(--note);border-radius:11px;min-width:22px;height:22px;line-height:22px;font-size:12px;text-align:center;padding:0 5px}
 body.pan #fabSend,body.camon #fabSend{display:none}
+#pdfBar{display:flex;gap:6px;align-items:center;padding:8px 10px;background:light-dark(#eef3fb,#1c2533);border-bottom:1px solid var(--line);font-size:13px}#pdfBar span{flex:1}
+#pdfBar select{font:inherit;min-height:38px;border-radius:10px;border:1px solid var(--line);background:inherit;color:inherit}#pdfBar button.pri{background:var(--note);border-color:var(--note);color:#fff}
+#galBody figure.sel{outline:3px solid var(--note);outline-offset:-3px}#galBody figure .ck{position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font:700 15px/26px system-ui;text-align:center}
+#galBody figure.sel .ck{background:var(--note)}
 #galSub{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line)}#galSub .chips{flex:1;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
 #demN:not(:empty){margin-left:6px;background:var(--note);color:#fff;border-radius:9px;padding:0 6px;font-size:11px}
 .lst{display:flex;flex-direction:column;gap:8px}.lst .it{display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:12px;background:light-dark(#fff,#1d2329)}
@@ -2343,7 +2347,7 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
   <div id="verBox" hidden><h2 style="margin-top:12px">Versions du projet</h2><div class="grid" id="verGrid"></div></div>
   <h2 style="margin-top:10px">Outils</h2><div class="grid">
   <button id="tCutH">Coupe horizontale</button><button id="tCutV">Coupe verticale</button><button id="tMeas">Mesurer</button></div>
-  <div class="row" style="margin-top:6px"><button id="tMat">🎨 Essayer des matériaux</button></div>
+  <div class="row" style="margin-top:6px"><button id="tMat">🎨 Essayer des matériaux</button><button id="tShot">📷 Image de la vue</button></div>
   <div class="row" style="margin-top:6px"><button id="tBatch">🎬 Rendus en lot (plusieurs caméras et versions)</button></div>
 
   <input type="range" id="cutR" min="0" max="1000" value="300" hidden style="width:100%;margin-top:10px" aria-label="Position de la coupe"></div>
@@ -2419,13 +2423,15 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
 <button id="fabSend" hidden aria-label="Envoyer à Claude"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/></svg><span>Envoyer</span><b id="fabN">0</b></button>
 <div id="gal" hidden role="dialog" aria-label="Galerie des rendus">
   <header><b>Rendus</b><div class="chips" id="galTabs"><button data-t="img" class="on">Images</button><button data-t="cam">Caméras</button><button data-t="dem">Demandes<span id="demN"></span></button></div><button id="galX" aria-label="Fermer">✕</button></header>
-  <div id="galSub"><b id="galT">Galerie</b><div class="chips" id="galF"></div></div>
+  <div id="galSub"><b id="galT">Galerie</b><div class="chips" id="galF"></div><button id="galPdf">📄 Planche</button></div>
+  <div id="pdfBar" hidden><span id="pdfN">0 image</span><select id="pdfFmt" aria-label="Format"><option value="A3">A3 paysage</option><option value="A4">A4 paysage</option><option value="A4P">A4 portrait</option></select><button id="pdfGo" class="pri">Demander la planche</button><button id="pdfX">Annuler</button></div>
   <div id="galBody"></div><div style="padding:8px 10px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bar)"><button id="galBatch" style="width:100%;border-radius:12px;background:var(--note);border-color:var(--note);color:#fff">🎬 Demander des rendus (plusieurs caméras et versions)</button></div></div>
 <div id="lb" hidden role="dialog" aria-label="Image">
   <div id="lbStage"><img id="lbA" alt=""><div id="lbCmp" hidden><img id="lbB" alt=""></div><div id="lbLine" hidden></div></div>
   <div id="lbBar"><div id="lbInfo"></div>
     <div class="row" id="lbCmpRow" hidden><span>Blender</span><input type="range" id="lbR" min="0" max="100" value="50" aria-label="Comparer"><span>Krea</span></div>
-    <div class="row"><button id="lbPrev" aria-label="Précédente">◀</button><button id="lbCmpB">Comparer</button><button id="lbCam">Voir dans la 3D</button><button id="lbNext" aria-label="Suivante">▶</button><button id="lbX" aria-label="Fermer">✕</button></div></div></div>
+    <div class="row"><button id="lbPrev" aria-label="Précédente">◀</button><button id="lbCmpB">Comparer</button><button id="lbCam">Voir en 3D</button><button id="lbNext" aria-label="Suivante">▶</button><button id="lbX" aria-label="Fermer">✕</button></div>
+    <div class="row"><button id="lbDl">⬇ Télécharger</button><button id="lbAnn">✏️ Annoter</button><button id="lbSel">☐ Planche</button></div></div></div>
 <div id="toast" role="status"></div>
 <script src="sheets.js"></script>
 <script src="questions.js"></script>
@@ -2957,9 +2963,10 @@ var GALDB = [];
 } catch (e) {} })();
 
 // ---------- galerie : rendus Blender et Krea, rangés par caméra
-const KIND = {blender: "Blender", krea: "Krea", photo: "Photo", lumion: "Lumion"};
+const KIND = {blender: "Blender", krea: "Krea", photo: "Photo", lumion: "Lumion", pdf: "Planche PDF", vue: "Vue 3D"};
 var GAL = [], galF = "tout", lbList = [], lbI = 0, lbCmpOn = false;
 function galSrc(g){ return g.src || (g.asset ? "/_blob/" + g.asset : g.url && /^(https:|\/_blob\/)/.test(g.url) ? g.url : ""); }
+function galThumb(g){ return g.kind === "pdf" ? (g.thumb ? "/_blob/" + g.thumb : "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect width="160" height="100" fill="#e9e4dc"/><text x="80" y="58" font-family="system-ui" font-size="22" font-weight="700" text-anchor="middle" fill="#7a3b2e">PDF</text></svg>')) : galSrc(g); }
 function galSync(){
   const emb = (window.GALLERY || []).concat(RENDERS.map(r => ({id: r.id, kind: "krea", title: r.title, src: r.src, cam: r.cam && r.cam.id, camName: r.cam && r.cam.name})));
   const seen = new Set(); GAL = GALDB.concat(emb).filter(g => galSrc(g) && !seen.has(g.id) && seen.add(g.id)).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
@@ -2978,17 +2985,18 @@ function galRender(){ $("galSub").hidden = galTab !== "img";
     if (cams.some(x => x.id === k)) { const b = document.createElement("button"); b.textContent = "Voir dans la 3D"; b.onclick = () => { galClose(); openCam(k); }; h.appendChild(b); }
     body.appendChild(h); const gg = document.createElement("div"); gg.className = "gg";
     groups[k].forEach(g => { const f = document.createElement("figure"), im = document.createElement("img"), cap = document.createElement("figcaption");
-      im.loading = "lazy"; im.src = galSrc(g); im.alt = (KIND[g.kind] || "Image") + " " + (g.title || "");
+      im.loading = "lazy"; im.src = galThumb(g); im.alt = (KIND[g.kind] || "Image") + " " + (g.title || "");
       const i1 = document.createElement("i"); i1.className = g.kind === "krea" ? "k" : ""; i1.textContent = KIND[g.kind] || "Image"; cap.appendChild(i1);
       [g.title, g.version ? "v. " + g.version : null].filter(Boolean).forEach(t => { const i = document.createElement("i"); i.textContent = t; cap.appendChild(i); });
-      f.append(im, cap); f.onclick = () => lbOpen(list, list.indexOf(g)); gg.appendChild(f); });
+      f.append(im, cap); if (PDFSEL) { const ck = document.createElement("span"); ck.className = "ck"; ck.textContent = PDFSEL.has(g.id) ? "✓" : ""; f.appendChild(ck); f.classList.toggle("sel", PDFSEL.has(g.id)); }
+      f.onclick = () => { if (PDFSEL) { PDFSEL.has(g.id) ? PDFSEL.delete(g.id) : PDFSEL.add(g.id); pdfSync(); galRender(); return; } lbOpen(list, list.indexOf(g)); }; gg.appendChild(f); });
     body.appendChild(gg); }); }
 function galOpen(t){ closeSheets(); if (t) { galTab = t; document.querySelectorAll("#galTabs button").forEach(x => x.classList.toggle("on", x.dataset.t === t)); } $("gal").hidden = false; galRender(); }
 function galClose(){ $("gal").hidden = true; }
 $("bGal").onclick = () => galOpen(); $("galX").onclick = galClose;
 function lbPair(g){ return GAL.find(x => x !== g && x.cam && x.cam === g.cam && x.kind !== g.kind && (x.kind === "blender" || g.kind === "blender") && (x.version || "") === (g.version || "")); }
 function lbShow(){ const g = lbList[lbI]; if (!g) return; const p = lbPair(g);
-  $("lbA").src = galSrc(g); $("lbInfo").textContent = (KIND[g.kind] || "Image") + (g.title ? " · " + g.title : "") + " — 📷 " + galCamName(g) + (g.version ? " · version " + g.version : "") + "  (" + (lbI + 1) + "/" + lbList.length + ")";
+  $("lbA").src = galThumb(g); $("lbAnn").hidden = g.kind === "pdf"; $("lbInfo").textContent = (KIND[g.kind] || "Image") + (g.title ? " · " + g.title : "") + " — 📷 " + galCamName(g) + (g.version ? " · version " + g.version : "") + "  (" + (lbI + 1) + "/" + lbList.length + ")";
   $("lbCmpB").hidden = !p; if (!p) lbCmpOn = false; $("lbCmpB").classList.toggle("on", lbCmpOn); $("lbCmp").hidden = $("lbLine").hidden = $("lbCmpRow").hidden = !lbCmpOn;
   if (lbCmpOn) { const bl = g.kind === "blender" ? g : p, kr = g.kind === "blender" ? p : g; $("lbA").src = galSrc(bl); $("lbB").src = galSrc(kr); lbCut(); }
   $("lbCam").hidden = !cams.some(x => x.id === g.cam); $("lbPrev").disabled = lbI === 0; $("lbNext").disabled = lbI >= lbList.length - 1; }
@@ -3156,6 +3164,31 @@ var FMT = [["16:10", 1.6], ["16:9", 16 / 9], ["4:3", 4 / 3], ["A4 portrait", 1 /
 (function(){ const row = $("fmtRow"); FMT.forEach(([t, v]) => { const b = document.createElement("button"); b.textContent = t; b.dataset.ar = v;
   b.onclick = () => { if (calibK != null) { toast("Pendant le calage, le cadre suit la photo."); return; } frameAR = v; showFrame(true); useLens(lensNow); fmtSync(); toast("Cadre " + t + " : « Enregistrer » ou « Mettre à jour » pour le garder."); }; row.appendChild(b); }); })();
 function fmtSync(){ document.querySelectorAll("#fmtRow button").forEach(b => b.classList.toggle("on", Math.abs(+b.dataset.ar - frameAR) < 0.01)); }
+
+// ---------- téléchargement, capture de la vue, planche PDF
+var DL = null; (async () => { try { DL = await window.claude?.use?.("downloads"); } catch (e) {} })();
+async function saveFile(name, blob){ if (!DL) { toast("Le téléchargement n'est pas disponible dans cette vue."); return; }
+  try { await DL.save({filename: name, data: blob}); } catch (e) { if (!(e && /cancel|declin|dismiss/i.test(e.code || ""))) toast("Le téléchargement n'a pas abouti."); } }
+const slug_ = t => String(t || "image").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w-]+/g, "_").replace(/^_|_$/g, "").slice(0, 60);
+$("lbDl").onclick = async () => { const g = lbList[lbI]; if (!g) return; try { const b = await (await fetch(galSrc(g))).blob();
+  await saveFile([PJ ? PJ.nom : document.title, galCamName(g), KIND[g.kind], g.title, g.version ? "v" + g.version : ""].filter(Boolean).map(slug_).join("_") + (b.type === "application/pdf" ? ".pdf" : b.type === "image/png" ? ".png" : ".jpg"), b); }
+  catch (e) { toast("Image introuvable."); } };
+var PDFSEL = null;
+function pdfSync(){ const n = PDFSEL ? PDFSEL.size : 0; $("pdfN").textContent = n + " image" + (n > 1 ? "s" : "") + " (1 à 6)"; $("pdfGo").disabled = !n || n > 6; }
+$("galPdf").onclick = () => { PDFSEL = new Set(); $("pdfBar").hidden = false; pdfSync(); galRender(); toast("Touchez les images à mettre sur la planche."); };
+$("pdfX").onclick = () => { PDFSEL = null; $("pdfBar").hidden = true; galRender(); };
+$("lbSel").onclick = () => { const g = lbList[lbI]; if (!PDFSEL) { PDFSEL = new Set(); $("pdfBar").hidden = false; } PDFSEL.add(g.id); pdfSync(); $("lb").hidden = true; galRender(); };
+$("pdfGo").onclick = async () => { if (!CM || !CM.sendToClaude) { toast("L'envoi n'est pas disponible ici : ouvrez la page sur claude.ai."); return; }
+  const ids = [...PDFSEL], fmt = $("pdfFmt").value, items = ids.map(id => GAL.find(g => g.id === id)).filter(Boolean);
+  const txt = "Planche PDF (" + fmt + ") demandée depuis la galerie :\n" + items.map((g, i) => "P" + (i + 1) + ". galerie=" + g.id + "; asset=" + (g.asset || "") + "; " + (KIND[g.kind] || "") + " · " + galCamName(g) + (g.title ? " · " + g.title : "") + (g.version ? " · version " + g.version : "")).join("\n");
+  try { const anchor = await CM.anchorFor($("title")); await CM.sendToClaude({anchor, text: ctxT(txt)}); demAdd({resume: "Planche PDF " + fmt + " · " + items.length + " image(s)", type: "planche", cams: []});
+    toast("Demande envoyée : la planche arrivera dans la galerie."); $("pdfX").click(); }
+  catch (e) { toast(e && e.code === "consent_required" ? "Autorisez la page à commenter, puis réessayez." : "L'envoi a échoué (" + (e && e.code || "erreur") + ")."); } };
+function shotView(){ renderer.render(scene, cam); const cv = renderer.domElement;
+  let src = cv; if (!$("frameG").hidden) { const r = $("frameG").getBoundingClientRect(), rc = cv.getBoundingClientRect(), k = cv.width / rc.width, c2 = document.createElement("canvas");
+    c2.width = Math.round(r.width * k); c2.height = Math.round(r.height * k); c2.getContext("2d").drawImage(cv, (r.left - rc.left) * k, (r.top - rc.top) * k, c2.width, c2.height, 0, 0, c2.width, c2.height); src = c2; }
+  return new Promise(res => src.toBlob(b => res(b), "image/png")); }
+$("tShot").onclick = async () => { closeSheets(); const b = await shotView(); if (b) saveFile(slug_(PJ ? PJ.nom : document.title) + "_vue_" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + ".png", b); };
 
 // ---------- Rendus : Images / Caméras / Demandes (suivi)
 var galTab = "img", DEM = [];
@@ -3753,6 +3786,48 @@ def cmd_calage(a):
                       "focale_exif": round(lens_ex, 1) if lens_ex else None, "points_sur_un_plan": bool(flat),
                       "hauteur_camera_m": round(float(pz_) - g, 2)}, ensure_ascii=False, indent=1))
 
+
+# ----------------------------------------------------------------- planche de présentation PDF
+def cmd_planche(a):
+    """Planche PDF (A3 ou A4) : 1 à 6 images avec légendes, bandeau titre et cartouche (config.json → "cartouche": {client, auteur, logo})."""
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
+    from datetime import date
+    cfg = json.load(open(a.config)) if a.config and os.path.exists(a.config) else {}
+    ct = cfg.get("cartouche", {})
+    W, H = {"A3": (2480, 1754), "A4": (1754, 1240), "A4P": (1240, 1754)}[a.format]
+    k = W / 2480 if a.format != "A4P" else 1754 / 2480
+    def F(sz, bold=False):
+        try: return ImageFont.truetype("DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf", max(10, int(sz * k)))
+        except Exception: return ImageFont.load_default()
+    pg = Image.new("RGB", (W, H), (255, 255, 255)); d = ImageDraw.Draw(pg); M = int(70 * k)
+    titre = a.titre or cfg.get("name", "Projet"); d.text((M, M), titre, fill=(27, 33, 39), font=F(64, True))
+    sous = a.sous_titre or "Vues 3D de présentation"; d.text((M, M + int(84 * k)), sous, fill=(110, 110, 110), font=F(30))
+    if ct.get("logo") and os.path.exists(ct["logo"]):
+        lg = Image.open(ct["logo"]).convert("RGBA"); lg.thumbnail((int(360 * k), int(120 * k))); pg.paste(lg, (W - M - lg.width, M), lg)
+    top = M + int(150 * k); d.line([(M, top - int(20 * k)), (W - M, top - int(20 * k))], fill=(200, 200, 200), width=max(1, int(3 * k)))
+    cart_h = int(170 * k); bottom = H - M - cart_h - int(30 * k)
+    imgs = [ImageOps.exif_transpose(Image.open(f)).convert("RGB") for f in a.images]; leg = (a.legendes or []) + [""] * len(imgs)
+    n = len(imgs); g = int(28 * k); cap = int(46 * k); X0, X1, Y0, Y1 = M, W - M, top, bottom
+    if n == 1: cells = [(X0, Y0, X1, Y1)]
+    elif n == 2: w = (X1 - X0 - g) // 2; cells = [(X0, Y0, X0 + w, Y1), (X0 + w + g, Y0, X1, Y1)]
+    elif n == 3: w = int((X1 - X0 - g) * 0.62); h2 = (Y1 - Y0 - g) // 2; cells = [(X0, Y0, X0 + w, Y1), (X0 + w + g, Y0, X1, Y0 + h2), (X0 + w + g, Y0 + h2 + g, X1, Y1)]
+    elif n == 4: w = (X1 - X0 - g) // 2; h2 = (Y1 - Y0 - g) // 2; cells = [(X0 + i % 2 * (w + g), Y0 + i // 2 * (h2 + g), X0 + i % 2 * (w + g) + w, Y0 + i // 2 * (h2 + g) + h2) for i in range(4)]
+    else: w = (X1 - X0 - 2 * g) // 3; h2 = (Y1 - Y0 - g) // 2; cells = [(X0 + i % 3 * (w + g), Y0 + i // 3 * (h2 + g), X0 + i % 3 * (w + g) + w, Y0 + i // 3 * (h2 + g) + h2) for i in range(n)]
+    for im, (x0, y0, x1, y1), lg_ in zip(imgs, cells, leg):
+        bw, bh = x1 - x0, y1 - y0 - (cap if lg_ else 0); r = min(bw / im.width, bh / im.height); im2 = im.resize((int(im.width * r), int(im.height * r)), Image.LANCZOS)
+        px = x0 + (bw - im2.width) // 2; pg.paste(im2, (px, y0))
+        if lg_: d.text((px, y0 + im2.height + int(10 * k)), lg_, fill=(60, 60, 60), font=F(24))
+    cx0 = W - M - int(900 * k); cy0 = H - M - cart_h; d.rectangle([cx0, cy0, W - M, H - M], outline=(27, 33, 39), width=max(1, int(3 * k)))
+    rows = [("Projet", titre), ("Client", ct.get("client", "")), ("Date", a.date or date.today().strftime("%d/%m/%Y")), ("Auteur", ct.get("auteur", ""))]
+    rh = cart_h // 4
+    for i, (lab, val) in enumerate(rows):
+        yy = cy0 + i * rh
+        if i: d.line([(cx0, yy), (W - M, yy)], fill=(180, 180, 180), width=1)
+        d.text((cx0 + int(18 * k), yy + int(10 * k)), lab, fill=(120, 120, 120), font=F(20)); d.text((cx0 + int(190 * k), yy + int(8 * k)), str(val), fill=(27, 33, 39), font=F(24, True))
+    d.text((M, H - M - int(30 * k)), "Images de présentation non contractuelles.", fill=(140, 140, 140), font=F(20))
+    pg.save(a.out, "PDF", resolution=150); th = os.path.splitext(a.out)[0] + "_vignette.jpg"; t_ = pg.copy(); t_.thumbnail((640, 640)); t_.save(th, quality=85)
+    print(json.dumps({"planche": a.out, "vignette": th, "format": a.format, "images": n}, ensure_ascii=False))
+
 # ----------------------------------------------------------------- sauvegarde du projet
 def project_files(cfg_path):
     """Fichiers qui suffisent à refaire tout le projet : config, plans sources, textures, photos, questions, caméras.
@@ -3847,8 +3922,11 @@ def main():
     p.add_argument("--lens", type=float, help="focale connue (équivalent largeur 36 mm)"); p.add_argument("--name", default="photo"); p.add_argument("--photo-index", type=int)
     p = sp.add_parser("atelier", help="Atelier 3D : préparer la fiche d'un projet (fichiers téléversés → projets/<id>)")
     p.add_argument("--vis", required=True); p.add_argument("--map", required=True); p.add_argument("--id"); p.add_argument("--nom"); p.add_argument("--titre"); p.add_argument("--phase")
+    p = sp.add_parser("planche", help="planche de présentation PDF (A3/A4) avec cartouche")
+    p.add_argument("--images", nargs="+", required=True); p.add_argument("--legendes", nargs="*"); p.add_argument("--titre"); p.add_argument("--sous-titre")
+    p.add_argument("--format", choices=["A3", "A4", "A4P"], default="A3"); p.add_argument("--config"); p.add_argument("--date"); p.add_argument("--out", default="planche.pdf")
     a = ap.parse_args()
-    {"inspect": cmd_inspect, "pdf2dxf": cmd_pdf2dxf, "build": cmd_build, "blender": cmd_blender, "viewer": cmd_viewer, "cams": cmd_cams, "krea": cmd_krea, "calage": cmd_calage, "atelier": cmd_atelier, "pack": cmd_pack, "unpack": cmd_unpack}[a.cmd](a)
+    {"inspect": cmd_inspect, "pdf2dxf": cmd_pdf2dxf, "build": cmd_build, "blender": cmd_blender, "viewer": cmd_viewer, "cams": cmd_cams, "krea": cmd_krea, "calage": cmd_calage, "atelier": cmd_atelier, "planche": cmd_planche, "pack": cmd_pack, "unpack": cmd_unpack}[a.cmd](a)
 
 if __name__ == "__main__":
     main()
