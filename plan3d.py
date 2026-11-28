@@ -2201,7 +2201,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 #camStrip{position:fixed;z-index:6;left:8px;right:62px;top:calc(56px + env(safe-area-inset-top));display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px}
 #camStrip button{flex:none;min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:var(--bar);color:inherit;font:600 13px system-ui;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 #camStrip button.on{background:#c2410c;color:#fff;border-color:#c2410c}#camStrip button.add{border-style:dashed}#camBar .row{display:flex;gap:6px;align-items:center;margin-top:6px}#camBar .row:first-child{margin-top:0}#camBar .row button{min-height:42px;min-width:42px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:light-dark(#fff,#20262d);color:inherit;font:600 13.5px system-ui}#camBar .row button.pri{background:var(--note);border-color:var(--note);color:#fff}#camBar .row button.on{background:var(--acc);border-color:var(--acc);color:#fff}#camBar .lbl{font-size:12.5px;white-space:nowrap}
-#camBar input[type=range],#sunBar input[type=range]{flex:1;min-height:36px}
+#camBar input[type=range],#sunBar input[type=range]{flex:1;min-height:36px}#fmtRow button{flex:none;min-height:34px!important;font-size:12.5px!important;border-radius:17px!important}
 body.camon #layer{display:none}body.camon #toast{top:calc(104px + env(safe-area-inset-top));bottom:auto}
 #frameG{position:fixed;left:50%;transform:translate(-50%,-50%);pointer-events:none;border:2px dashed #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.35);z-index:3}
 #frameG span{position:absolute;left:6px;top:6px;max-width:calc(100% - 12px);font:600 12.5px system-ui;color:#fff;background:rgba(0,0,0,.55);padding:3px 8px;border-radius:7px;z-index:2}
@@ -2210,7 +2210,7 @@ body.pan #stage{bottom:var(--pb)}body.camon #stage{top:calc(100px + env(safe-are
 #kAmb button{min-height:46px;font-size:13px;line-height:1.15;padding:2px 6px}
 .sheet .kSum{font-size:13px;font-weight:600;margin:8px 0 2px}
 .sheet .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.sheet .chips button{flex:none;border-radius:20px}
-#bSun{position:fixed;z-index:5;top:calc(60px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border-radius:50%;background:var(--bar);border:1px solid var(--line);font-size:20px;padding:0;cursor:pointer;color:var(--ink)}
+#bSun{position:fixed;z-index:5;top:calc(70px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border-radius:50%;background:var(--bar);border:1px solid var(--line);font-size:20px;padding:0;cursor:pointer;color:var(--ink)}
 #bSun.on{background:#f2b33d;border-color:#f2b33d}
 #sunBar{position:fixed;z-index:12;left:6px;right:6px;max-width:440px;margin:0 auto;padding:8px 10px;border-radius:14px;background:var(--bar);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.22)}
 #sunBar .row{display:flex;gap:6px;align-items:center;margin-top:4px}#sunBar .row:first-child{margin-top:0}
@@ -2256,6 +2256,22 @@ body.split #stage{bottom:calc(50% + var(--tb) / 2 + env(safe-area-inset-bottom) 
 #compass{position:fixed;z-index:5;top:calc(8px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border-radius:50%;background:var(--bar);border:1px solid var(--line);padding:0;cursor:pointer;color:var(--ink)}
 #compass svg{width:100%;height:100%;display:block}#compass .n{fill:var(--acc)}
 [hidden]{display:none!important}
+.sheet button.on,#camBar .row button.on,#sunBar button.on,#gal header button.on,#galSub button.on,#plans .bar button.on{background:light-dark(#fbebe5,#3a2620)!important;border-color:var(--acc)!important;color:var(--ink)!important;box-shadow:inset 0 0 0 1px var(--acc)}
+#fabSend{position:fixed;z-index:9;right:12px;bottom:calc(var(--tb) + 12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;min-height:50px;padding:0 16px 0 14px;border:0;border-radius:25px;background:var(--note);color:#fff;font:700 14px system-ui;box-shadow:0 6px 18px rgba(0,0,0,.28);cursor:pointer}
+#fabSend svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2}#fabSend b{background:#fff;color:var(--note);border-radius:11px;min-width:22px;height:22px;line-height:22px;font-size:12px;text-align:center;padding:0 5px}
+body.pan #fabSend,body.camon #fabSend{display:none}
+#galSub{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line)}#galSub .chips{flex:1;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+#demN:not(:empty){margin-left:6px;background:var(--note);color:#fff;border-radius:9px;padding:0 6px;font-size:11px}
+.lst{display:flex;flex-direction:column;gap:8px}.lst .it{display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:12px;background:light-dark(#fff,#1d2329)}
+.lst .it .tx{flex:1;min-width:0}.lst .it .tx b{display:block;font-size:14px}.lst .it .tx small{display:block;font-size:12px;opacity:.7;overflow:hidden;text-overflow:ellipsis}
+.lst .it img{width:64px;height:40px;object-fit:cover;border-radius:6px;flex:none}.st{font:700 11px system-ui;padding:3px 8px;border-radius:9px;white-space:nowrap}
+.st.envoyee{background:#e8eef8;color:#2a4f8f}.st.en_cours{background:#fdf0d5;color:#8a5a00}.st.faite{background:#e3f1df;color:#2f6b27}.st.probleme{background:#f9e1dc;color:#9b2c1c}
+#ntList .it{cursor:pointer}.hint{position:fixed;z-index:4;font:600 10.5px system-ui;color:var(--ink);opacity:.75;right:10px;width:44px;text-align:center;pointer-events:none}
+#intro{position:fixed;inset:0;z-index:45;background:rgba(10,14,18,.55);display:flex;align-items:flex-end;justify-content:center;padding:16px 12px calc(var(--tb) + 16px)}
+#intro .card{max-width:420px;width:100%;background:var(--bar);color:var(--ink);border-radius:16px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+#intro .card b{display:block;font-size:16px;margin-bottom:6px}#intro .card p{margin:0 0 12px;font-size:14.5px;line-height:1.45}
+#intro .dots{display:flex;gap:6px;margin-bottom:10px}#intro .dots i{width:7px;height:7px;border-radius:50%;background:var(--line)}#intro .dots i.on{background:var(--acc)}
+#intro .row{display:flex;gap:8px}#intro button{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit;font:600 14px system-ui}#intro button.pri{background:var(--note);border-color:var(--note);color:#fff}
 #gal{position:fixed;inset:0;z-index:30;background:var(--bg,light-dark(#f4f5f6,#14171b));display:flex;flex-direction:column}
 #gal header{display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 10px 8px;border-bottom:1px solid var(--line);background:var(--bar)}
 #gal header b{font-size:15px;white-space:nowrap}#gal header .chips{flex:1;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
@@ -2307,6 +2323,8 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
   <div class="row"><input type="date" id="sunDate" aria-label="Date"><button id="sunNow">Maintenant</button><button id="sunNeutral" title="Revenir à la lumière neutre">Neutre</button><button id="sunClose" aria-label="Fermer">✕</button></div>
   <div class="row"><b id="sunH" style="width:54px;font-size:13px">15 h 00</b><input type="range" id="sunHr" min="5" max="22" step="0.25" value="15" aria-label="Heure"></div>
   <div id="sunLbl"></div></div>
+<div class="hint" style="top:calc(116px + env(safe-area-inset-top))">Soleil</div><div class="hint" style="top:calc(54px + env(safe-area-inset-top))" id="hintN">Nord</div>
+<div id="intro" hidden><div class="card"><div class="dots" id="inDots"></div><b id="inT"></b><p id="inP"></p><div class="row"><button id="inSkip">Passer</button><button id="inNext" class="pri">Suivant</button></div></div></div>
 <button id="compass" aria-label="Boussole : orientation du projet"><svg viewBox="-22 -22 44 44"><g id="needle"><path class="n" d="M0-17l5 15H-5z"/><path d="M0 17l5-15H-5z" fill="currentColor" opacity=".35"/><text y="-6" text-anchor="middle" font-size="7" font-weight="700" fill="#fff" font-family="system-ui">N</text></g></svg></button>
 <div id="title">__TITLE__</div>
 <div id="load">Chargement de la maquette…</div>
@@ -2354,6 +2372,11 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
   <div class="kSum" id="bSum"></div>
   <div class="row" style="position:sticky;bottom:-10px;background:var(--bar);padding:6px 0 2px"><button id="bOk" class="pri">Demander</button><button id="bCancel">Annuler</button></div></div>
 
+<div class="sheet" id="mNotes" role="dialog"><h2 style="font-size:14px;opacity:1">Notes pour Claude</h2>
+  <div class="grid2"><button id="ntAdd" class="pri">📍 Commenter un endroit</button><button id="ntQ">❓ Ses questions <span id="ntQn"></span></button></div>
+  <h2 style="margin-top:10px" id="ntH">Vos notes pas encore envoyées</h2><div id="ntList"></div>
+  <div class="row"><button id="ntSend" class="pri">Envoyer à Claude</button></div></div>
+
 <div class="sheet" id="mProj" role="dialog"><h2 style="font-size:14px;opacity:1">Projets de l'Atelier</h2><div id="pjList"></div>
   <div class="small">Un nouveau projet ? Envoie-moi ses plans dans une conversation : je l'ajoute ici.</div></div>
 
@@ -2365,6 +2388,7 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
   <div class="row"><input id="cName" placeholder="Nom de la vue" style="flex:1;min-height:42px;padding:0 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:16px;background:transparent;color:inherit">
     <button id="cEye" title="Caméra à 1,60 m, horizontale">👁 1,60 m</button><button id="cFree" aria-label="Fermer la caméra">✕</button></div>
   <div class="row"><span class="lbl"><b id="cLv">28</b> mm</span><input type="range" id="cLens" min="12" max="100" step="0.5" value="28" aria-label="Focale"></div>
+  <div class="row" id="fmtRow" style="overflow-x:auto;scrollbar-width:none"></div>
   <div class="row" id="ovRow" hidden><span class="lbl">3D</span><input type="range" id="ovR" min="0" max="100" value="50" aria-label="Fondu"><span class="lbl" id="ovLbl">Photo</span></div>
   <div class="row" id="rRow" hidden style="overflow-x:auto;scrollbar-width:none"></div>
   <div class="row" id="calRow" hidden><button id="pAdd" style="flex:1">📍 Point</button><button id="pFit" style="flex:1">🎯 Ajuster</button><button id="pUndo" aria-label="Retirer le dernier point">↶</button><button id="pClr" aria-label="Effacer tous les points">Effacer</button></div>
@@ -2373,13 +2397,16 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
 <nav id="tb" aria-label="Outils">
   <button id="bViews"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>Vues</button>
   <button id="bPlans"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h8v10M11 4v6M15 14h6"/></svg>Plans</button>
-  <button id="bGal"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg>Galerie<span class="badge q" id="gBadge" hidden></span></button>
-  <button id="bQ"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg>Questions<span class="badge q" id="qBadge" hidden></span></button>
-  <button id="bNote"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z"/><path d="M10 10h4M12 8v4"/></svg>Commenter</button>
-  <button id="bSend"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/></svg>Envoyer<span class="badge" id="nBadge" hidden></span></button>
+  <button id="bGal"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg>Rendus<span class="badge q" id="gBadge" hidden></span></button>
+  <button id="bNotes"><svg viewBox="0 0 24 24"><path d="M5 4h14v12H9l-4 4z"/><path d="M9 9h6M9 12h4"/></svg>Notes<span class="badge" id="ntBadge" hidden></span></button>
+  <button id="bQ" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg>Questions<span class="badge q" id="qBadge" hidden></span></button>
+  <button id="bNote" hidden><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z"/><path d="M10 10h4M12 8v4"/></svg>Commenter</button>
+  <button id="bSend" hidden><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/></svg>Envoyer<span class="badge" id="nBadge" hidden></span></button>
 </nav>
+<button id="fabSend" hidden aria-label="Envoyer à Claude"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/></svg><span>Envoyer</span><b id="fabN">0</b></button>
 <div id="gal" hidden role="dialog" aria-label="Galerie des rendus">
-  <header><b id="galT">Galerie</b><div class="chips" id="galF"></div><button id="galX" aria-label="Fermer">✕</button></header>
+  <header><b>Rendus</b><div class="chips" id="galTabs"><button data-t="img" class="on">Images</button><button data-t="cam">Caméras</button><button data-t="dem">Demandes<span id="demN"></span></button></div><button id="galX" aria-label="Fermer">✕</button></header>
+  <div id="galSub"><b id="galT">Galerie</b><div class="chips" id="galF"></div></div>
   <div id="galBody"></div><div style="padding:8px 10px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bar)"><button id="galBatch" style="width:100%;border-radius:12px;background:var(--note);border-color:var(--note);color:#fff">🎬 Demander des rendus (plusieurs caméras et versions)</button></div></div>
 <div id="lb" hidden role="dialog" aria-label="Image">
   <div id="lbStage"><img id="lbA" alt=""><div id="lbCmp" hidden><img id="lbB" alt=""></div><div id="lbLine" hidden></div></div>
@@ -2442,10 +2469,11 @@ function toDoc(v){ const p = v.clone().project(cam); if (p.z > 1 || Math.abs(p.x
   const r = renderer.domElement.getBoundingClientRect(); return {x: r.left + (p.x + 1) / 2 * r.width + scrollX, y: r.top + (1 - p.y) / 2 * r.height + scrollY}; }
 
 // ---------- feuilles (menus) : une seule ouverte à la fois
-const sheets = ["mViews", "mQ", "mNote", "mSend", "mKrea", "mBatch", "mProj"].map($);
+const sheets = ["mViews", "mQ", "mNote", "mSend", "mKrea", "mBatch", "mProj", "mNotes"].map($);
 function openSheet(el){ sheets.forEach(s => s.classList.toggle("open", s === el && !el.classList.contains("open"))); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
 function closeSheets(){ if (typeof micStop === "function") micStop(); sheets.forEach(s => s.classList.remove("open")); document.body.classList.remove("krea"); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
-function syncTb(){ $("bViews").classList.toggle("on", $("mViews").classList.contains("open")); $("bQ").classList.toggle("on", $("mQ").classList.contains("open")); }
+function syncTb(){ $("bViews").classList.toggle("on", $("mViews").classList.contains("open")); $("bQ").classList.toggle("on", $("mQ").classList.contains("open"));
+  if ($("bNotes")) $("bNotes").classList.toggle("on", $("mNotes").classList.contains("open") || $("mQ").classList.contains("open") || $("mNote").classList.contains("open") || (typeof noteMode !== "undefined" && noteMode)); }
 $("bViews").onclick = () => openSheet($("mViews"));
 document.querySelectorAll("#mViews [data-v]").forEach(b => b.onclick = () => { view(b.dataset.v); closeSheets(); });
 function toggle(btn, test){ btn.classList.toggle("on"); const on = btn.classList.contains("on"); meshes.forEach(m => { if (test(m)) m.visible = on; }); dirty = true; }
@@ -2513,7 +2541,8 @@ function sheetTap(ev){ const q = sheetXY(ev); if (!q) return; const s = SH[curSh
 let notes = []; try { notes = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) {}
 function saveNotes(){ try { localStorage.setItem(KEY, JSON.stringify(notes)); } catch (e) {} renderMarks(); badge(); }
 function pendingCams(){ return (cams || []).filter(c => !c.sent); }
-function badge(){ const n = notes.length + pendingCams().length, b = $("nBadge"); b.hidden = !n; b.textContent = n; $("bSend").disabled = !n; }
+function badge(){ const n = notes.length + pendingCams().length, b = $("nBadge"); b.hidden = !n; b.textContent = n; $("bSend").disabled = !n;
+  if ($("fabSend")) { $("fabSend").hidden = !n || !$("camBar").hidden; $("fabN").textContent = n; $("ntBadge").hidden = !notes.length; $("ntBadge").textContent = notes.length; } }
 let noteMode = false, editing = null, pending = null;
 $("bNote").onclick = () => { noteMode = !noteMode; $("bNote").classList.toggle("on", noteMode); closeSheets();
   toast(noteMode ? "Touchez l'endroit à commenter, sur la maquette ou sur un plan." : "Mode commentaire désactivé."); };
@@ -2664,7 +2693,7 @@ function placeFrame(){ const f = $("frameG"); if (f.hidden) return; const {r, w,
   f.style.width = w + "px"; f.style.height = h + "px"; f.style.top = (r.top + r.height / 2) + "px"; f.style.left = (r.left + r.width / 2) + "px"; setLens(lensNow); }
 function showFrame(on){ const f = $("frameG"); f.hidden = !on; document.body.classList.toggle("camon", on); if (typeof layout === "function") layout();
   if (!on) { cam.fov = 40; cam.updateProjectionMatrix(); dirty = true; return; } setLens(28); const {r, w, h} = frameBox();
-  $("frameT").textContent = Math.abs(frameAR - 1.6) < 0.01 ? "Cadre du rendu (16:10)" : "Cadre de la photo";
+  $("frameT").textContent = calibK != null ? "Cadre de la photo" : "Cadre du rendu (" + ((typeof FMT !== "undefined" && FMT.find(f => Math.abs(f[1] - frameAR) < 0.01)) || ["photo"])[0] + ")";
   f.style.width = w + "px"; f.style.height = h + "px"; f.style.top = (r.top + r.height / 2) + "px"; f.style.left = (r.left + r.width / 2) + "px"; }
 addEventListener("resize", () => { if (typeof layout === "function") layout(); });
 function camLens(){ const {r, w} = frameBox(), tv = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2), th = tv * (r.width / r.height) * (w / r.width);
@@ -2696,7 +2725,7 @@ function strip(){ const st = $("camStrip"); st.innerHTML = "";
   const add = document.createElement("button"); add.className = "add"; add.textContent = cams.length ? "＋" : "＋ Caméra de rendu"; add.setAttribute("aria-label", "Nouvelle caméra"); add.onclick = newCam; st.appendChild(add); }
 function camBar(on, c){ $("camBar").hidden = !on; $("tb").style.visibility = on ? "hidden" : ""; if (typeof layout === "function") setTimeout(layout, 0); if (!on) return;
   $("cName").value = c ? c.name || "" : ""; $("cDel").style.display = c ? "" : "none"; $("cSave").textContent = calibK != null ? "Valider le calage" : c ? "Mettre à jour" : "Enregistrer";
-  if (typeof rendersRow === "function") rendersRow(c); if (typeof calUI === "function") calUI(); }
+  if (typeof rendersRow === "function") rendersRow(c); if (typeof calUI === "function") calUI(); if (typeof fmtSync === "function") fmtSync(); }
 var lensNow = 28; function camLensNow(){ return lensNow; }
 function useLens(mm){ lensNow = mm; $("cLens").value = mm; $("cLv").textContent = Math.round(mm); setLens(mm); }
 function newCam(){ closeSheets();
@@ -2798,7 +2827,7 @@ $("compass").onclick = () => { const f = (n, a) => n + " : " + DIR_(a); toast(GE
 
 // ---------- calage automatique sur une photo : paires de points maquette ↔ photo → position, angle et focale
 var calPts = [], ptMode = 0;   // ptMode 1 : on attend le point sur la maquette ; 2 : le même point sur la photo
-let calMsgT = 0;
+var calMsgT = 0;
 function calMsg(m){ $("calInfo").dataset.keep = "1"; $("calInfo").innerHTML = "<b>" + m + "</b>"; clearTimeout(calMsgT); calMsgT = setTimeout(() => { delete $("calInfo").dataset.keep; calUI(); }, 3500); }
 function calUI(){ const on = calibK != null; $("calRow").hidden = !on; $("calInfo").hidden = !on; if (on) $("rRow").hidden = true; if (!on) { $("calMk").innerHTML = ""; return; }
   const n = calPts.filter(q => q.p).length; $("pFit").disabled = n < 4; $("pUndo").disabled = !calPts.length; $("pClr").disabled = !calPts.length;
@@ -2897,11 +2926,11 @@ function fitCam(quiet){ const P = calPts.filter(q => q.p); if (P.length < 4) { t
   toast(msg); }
 
 // ---------- base de l'artifact : caméras (gardées partout, lisibles par Claude) et galerie des rendus
-let DB = null, dbSeen = null;
+var DB = null, dbSeen = null;
 function camBody(c){ const o = {}; ["name", "pos", "target", "lens", "ar", "photo", "pts", "sent"].forEach(k => { if (c[k] !== undefined) o[k] = c[k]; }); o.t = c.t || +String(c.id).replace(/\D/g, "").slice(0, 13) || Date.now(); return o; }
 async function dbCam(x){ if (!DB) return; try { if (x && x.del) await DB.collection(COLP + "cameras").doc(x.del).delete(); else if (x && x.id) await DB.collection(COLP + "cameras").doc(x.id).set(camBody(x)); }
   catch (e) { if (e && e.code === "invalid_argument") toast("Caméras gardées seulement sur cet appareil (pas le droit d'écrire ici)."); } }
-let GALDB = [];
+var GALDB = [];
 (async () => { try { const d = await window.claude?.use?.("db"); if (!d) return; DB = d;
   DB.collection(COLP + "cameras").onSnapshot(snap => {
     const remote = snap.docs.filter(x => x.exists).map(x => Object.assign({id: x.id}, x.data())), rIds = new Set(remote.map(r => r.id));
@@ -2916,14 +2945,16 @@ let GALDB = [];
 
 // ---------- galerie : rendus Blender et Krea, rangés par caméra
 const KIND = {blender: "Blender", krea: "Krea", photo: "Photo", lumion: "Lumion"};
-let GAL = [], galF = "tout", lbList = [], lbI = 0, lbCmpOn = false;
+var GAL = [], galF = "tout", lbList = [], lbI = 0, lbCmpOn = false;
 function galSrc(g){ return g.src || (g.asset ? "/_blob/" + g.asset : g.url && /^(https:|\/_blob\/)/.test(g.url) ? g.url : ""); }
 function galSync(){
   const emb = (window.GALLERY || []).concat(RENDERS.map(r => ({id: r.id, kind: "krea", title: r.title, src: r.src, cam: r.cam && r.cam.id, camName: r.cam && r.cam.name})));
   const seen = new Set(); GAL = GALDB.concat(emb).filter(g => galSrc(g) && !seen.has(g.id) && seen.add(g.id)).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
-  $("gBadge").hidden = !GAL.length; $("gBadge").textContent = GAL.length; if (!$("gal").hidden) galRender(); if (camEdit) rendersRow(curCam()); }
+  if (typeof demSync === "function") demSync(); else { $("gBadge").hidden = !GAL.length; $("gBadge").textContent = GAL.length; } if (!$("gal").hidden) galRender(); if (camEdit) rendersRow(curCam()); }
 function galCamName(g){ const c = cams.find(x => x.id === g.cam); return (c && c.name) || g.camName || "Sans caméra"; }
-function galRender(){ const vs = [...new Set(GAL.map(g => g.version).filter(Boolean))];
+function galRender(){ $("galSub").hidden = galTab !== "img";
+  if (galTab !== "img") { const body = $("galBody"); body.innerHTML = ""; (galTab === "cam" ? camsTab : demTab)(body); return; }
+  const vs = [...new Set(GAL.map(g => g.version).filter(Boolean))];
   const F = [["tout", "Tout"], ["krea", "Krea"], ["blender", "Blender"]].concat(vs.map(v => ["v:" + v, "Version " + v]));
   $("galF").innerHTML = ""; F.forEach(([k, t]) => { const b = document.createElement("button"); b.textContent = t; b.className = galF === k ? "on" : ""; b.onclick = () => { galF = k; galRender(); }; $("galF").appendChild(b); });
   const list = GAL.filter(g => galF === "tout" || g.kind === galF || (galF.startsWith("v:") && g.version === galF.slice(2)));
@@ -2939,9 +2970,9 @@ function galRender(){ const vs = [...new Set(GAL.map(g => g.version).filter(Bool
       [g.title, g.version ? "v. " + g.version : null].filter(Boolean).forEach(t => { const i = document.createElement("i"); i.textContent = t; cap.appendChild(i); });
       f.append(im, cap); f.onclick = () => lbOpen(list, list.indexOf(g)); gg.appendChild(f); });
     body.appendChild(gg); }); }
-function galOpen(){ closeSheets(); $("gal").hidden = false; galRender(); }
+function galOpen(t){ closeSheets(); if (t) { galTab = t; document.querySelectorAll("#galTabs button").forEach(x => x.classList.toggle("on", x.dataset.t === t)); } $("gal").hidden = false; galRender(); }
 function galClose(){ $("gal").hidden = true; }
-$("bGal").onclick = galOpen; $("galX").onclick = galClose;
+$("bGal").onclick = () => galOpen(); $("galX").onclick = galClose;
 function lbPair(g){ return GAL.find(x => x !== g && x.cam && x.cam === g.cam && x.kind !== g.kind && (x.kind === "blender" || g.kind === "blender") && (x.version || "") === (g.version || "")); }
 function lbShow(){ const g = lbList[lbI]; if (!g) return; const p = lbPair(g);
   $("lbA").src = galSrc(g); $("lbInfo").textContent = (KIND[g.kind] || "Image") + (g.title ? " · " + g.title : "") + " — 📷 " + galCamName(g) + (g.version ? " · version " + g.version : "") + "  (" + (lbI + 1) + "/" + lbList.length + ")";
@@ -2997,12 +3028,13 @@ $("bOk").onclick = async () => {
   lines.forEach(l => { if ((cur.join("\n") + l).length > 3500) { parts.push(cur); cur = []; } cur.push(l); }); parts.push(cur);
   try { const anchor = await CM.anchorFor($("title"));
     for (let i = 0; i < parts.length; i++) await CM.sendToClaude({anchor, text: ctxT("Demande de rendus en lot (visionneuse) : " + lines.length + " image(s)" + (parts.length > 1 ? " — partie " + (i + 1) + "/" + parts.length : "") + "\n" + parts[i].join("\n") + (note && i === parts.length - 1 ? "\nRemarque : " + note : ""))});
-    cams.filter(c => BT.cams.has(c.id)).forEach(c => c.sent = true); saveCams(cams.filter(c => BT.cams.has(c.id))); $("btNote").value = ""; closeSheets();
+    cams.filter(c => BT.cams.has(c.id)).forEach(c => c.sent = true); saveCams(cams.filter(c => BT.cams.has(c.id)));
+    demAdd({resume: "Lot · " + lines.length + " image(s) · " + (BT.type === "krea" ? "Blender + Krea" : "Blender seul") + (V[0] ? " · versions " + V.join(", ") : ""), cams: [...BT.cams], type: BT.type, note: note || ""}); $("btNote").value = ""; closeSheets();
     toast("Demande envoyée : " + lines.length + " image(s). Elles arriveront dans la Galerie."); }
   catch (e) { toast(e && e.code === "consent_required" ? "Autorisez la page à commenter, puis réessayez." : "L'envoi a échoué (" + (e && e.code || "erreur") + ")."); } };
 
 // ---------- dictée des commentaires et remarques (micro de la page ; sinon le micro du clavier du téléphone)
-let DICT = null, micT = null;
+var DICT = null, micT = null;
 const MICS = ["nX", "kNote", "btNote"].map(id => { const ta = $(id); if (!ta) return null;
   const w = document.createElement("div"); w.className = "micw"; ta.parentNode.insertBefore(w, ta); w.appendChild(ta);
   const b = document.createElement("button"); b.type = "button"; b.className = "mic"; b.textContent = "🎤"; b.hidden = true; b.setAttribute("aria-label", "Dicter"); w.appendChild(b);
@@ -3038,6 +3070,66 @@ if (PJ && window.PROJETS) { document.body.classList.add("atelier");
         try { localStorage.setItem("atelier:dernier", p.id); } catch (e) {} location.hash = p.id; location.reload(); }; L.appendChild(b); });
     openSheet($("mProj")); });
   addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h && h !== PJ.id && window.PROJETS.some(p => p.id === h)) location.reload(); }); }
+
+// ---------- Notes : commenter, questions de Claude, brouillons, envoi
+function notesSheet(){ const L = $("ntList"); L.innerHTML = ""; const qn = (window.QUESTIONS || []).filter(q => !q.done).length;
+  $("ntQn").textContent = qn ? "(" + qn + ")" : ""; $("ntQ").disabled = !(window.QUESTIONS || []).length;
+  const pc = pendingCams(); $("ntH").textContent = notes.length || pc.length ? "Vos notes pas encore envoyées" : "Aucune note en attente";
+  notes.forEach((n, i) => { const it = document.createElement("div"), tx = document.createElement("div"), b = document.createElement("b"), sm = document.createElement("small");
+    it.className = "it"; tx.className = "tx"; b.textContent = (i + 1) + ". " + (n.text || "(vide)"); sm.textContent = n.where || ""; tx.append(b, sm); it.appendChild(tx);
+    it.onclick = () => { closeSheets(); if (typeof editNote === "function") editNote(i); }; L.appendChild(it); });
+  pc.forEach(c => { const it = document.createElement("div"); it.className = "it"; it.innerHTML = '<div class="tx"><b></b><small>caméra de rendu</small></div>'; it.querySelector("b").textContent = "📷 " + (c.name || "Caméra"); L.appendChild(it); });
+  $("ntSend").disabled = !(notes.length + pc.length); $("ntSend").textContent = notes.length + pc.length ? "Envoyer à Claude (" + (notes.length + pc.length) + ")" : "Envoyer à Claude"; }
+$("bNotes").onclick = () => { if ($("mNotes").classList.contains("open")) { closeSheets(); return; } if (noteMode) { $("bNote").click(); } notesSheet(); openSheet($("mNotes")); };
+$("ntAdd").onclick = () => { closeSheets(); if (!noteMode) $("bNote").click(); syncTb(); };
+$("ntQ").onclick = () => { closeSheets(); $("bQ").click(); };
+$("ntSend").onclick = () => { closeSheets(); $("bSend").click(); };
+$("fabSend").onclick = () => $("bSend").click();
+badge();
+
+// ---------- formats d'image des caméras
+var FMT = [["16:10", 1.6], ["16:9", 16 / 9], ["4:3", 4 / 3], ["A4 portrait", 1 / Math.SQRT2], ["A4 paysage", Math.SQRT2], ["Carré", 1]];
+(function(){ const row = $("fmtRow"); FMT.forEach(([t, v]) => { const b = document.createElement("button"); b.textContent = t; b.dataset.ar = v;
+  b.onclick = () => { if (calibK != null) { toast("Pendant le calage, le cadre suit la photo."); return; } frameAR = v; showFrame(true); useLens(lensNow); fmtSync(); toast("Cadre " + t + " : « Enregistrer » ou « Mettre à jour » pour le garder."); }; row.appendChild(b); }); })();
+function fmtSync(){ document.querySelectorAll("#fmtRow button").forEach(b => b.classList.toggle("on", Math.abs(+b.dataset.ar - frameAR) < 0.01)); }
+
+// ---------- Rendus : Images / Caméras / Demandes (suivi)
+var galTab = "img", DEM = [];
+document.querySelectorAll("#galTabs button").forEach(b => b.onclick = () => { galTab = b.dataset.t; document.querySelectorAll("#galTabs button").forEach(x => x.classList.toggle("on", x === b)); galRender(); });
+function demLabel(st){ return {envoyee: "envoyée", en_cours: "en cours", faite: "faite", probleme: "à revoir"}[st] || st || "envoyée"; }
+function demSync(){ DEM = DEM || []; const n = DEM.filter(d => d.statut !== "faite").length; $("demN").textContent = n || ""; const gb = $("gBadge");
+  if (n) { gb.hidden = false; gb.textContent = "⏳" + n; } else { gb.hidden = !GAL.length; gb.textContent = GAL.length; } if (!$("gal").hidden && galTab === "dem") galRender(); }
+async function demAdd(o){ const d = Object.assign({date: new Date().toISOString().slice(0, 16), statut: "envoyee"}, o); DEM.unshift(Object.assign({id: "local"}, d)); demSync();
+  if (!DB) return; try { await DB.collection(COLP + "demandes").add(d); } catch (e) {} }
+(async () => { try { const d = await window.claude?.use?.("db"); if (!d) return;
+  d.collection(COLP + "demandes").onSnapshot(snap => { DEM = snap.docs.filter(x => x.exists).map(x => Object.assign({id: x.id}, x.data())).sort((a, b) => String(b.date).localeCompare(String(a.date))); demSync(); }, () => {}); } catch (e) {} })();
+function camsTab(body){ const top = document.createElement("div"); top.className = "row"; top.style.marginBottom = "10px";
+  const nb = document.createElement("button"); nb.textContent = "＋ Nouvelle caméra (vue actuelle)"; nb.style.flex = "1"; nb.onclick = () => { galClose(); newCam(); }; top.appendChild(nb); body.appendChild(top);
+  const L = document.createElement("div"); L.className = "lst"; body.appendChild(L);
+  if (!cams.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "Pas encore de caméra. Cadrez une vue dans la 3D puis « ＋ Nouvelle caméra »."; body.appendChild(e); return; }
+  cams.forEach(c => { const it = document.createElement("div"), tx = document.createElement("div"), b = document.createElement("b"), sm = document.createElement("small"); it.className = "it"; tx.className = "tx";
+    const last = GAL.find(g => g.cam === c.id); if (last) { const im = document.createElement("img"); im.src = galSrc(last); im.alt = ""; it.appendChild(im); }
+    b.textContent = "📷 " + (c.name || c.id); sm.textContent = [Math.round(c.lens) + " mm", c.ar ? (FMT.find(f => Math.abs(f[1] - c.ar) < 0.01) || ["cadre " + (+c.ar).toFixed(2)])[0] : null, c.photo != null ? "calée sur une photo" : null, GAL.filter(g => g.cam === c.id).length + " rendu(s)"].filter(Boolean).join(" · ");
+    tx.append(b, sm); it.appendChild(tx);
+    const o = document.createElement("button"); o.textContent = "Ouvrir"; o.onclick = () => { galClose(); openCam(c.id); };
+    const k = document.createElement("button"); k.textContent = "✨ Krea"; k.onclick = () => { galClose(); openCam(c.id); setTimeout(() => openKrea(), 400); };
+    it.append(o, k); L.appendChild(it); });
+  const tip = document.createElement("div"); tip.className = "empty"; tip.style.padding = "16px 8px"; tip.textContent = "Caler une caméra sur une de vos photos : envoyez-moi la photo dans la conversation, je cale et je vous montre la superposition."; body.appendChild(tip); }
+function demTab(body){ if (!DEM.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "Aucune demande de rendu pour l'instant. Les demandes faites ici (Krea, lot) apparaissent avec leur état : envoyée, en cours, faite."; body.appendChild(e); return; }
+  const L = document.createElement("div"); L.className = "lst"; body.appendChild(L);
+  DEM.forEach(d => { const it = document.createElement("div"), tx = document.createElement("div"), b = document.createElement("b"), sm = document.createElement("small"), st = document.createElement("span"); it.className = "it"; tx.className = "tx";
+    b.textContent = d.resume || "Demande de rendu"; sm.textContent = new Date(d.date).toLocaleString("fr-BE", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}) + (d.note ? " · " + d.note : "");
+    st.className = "st " + (d.statut || "envoyee"); st.textContent = demLabel(d.statut); tx.append(b, sm); it.append(tx, st); L.appendChild(it); }); }
+
+// ---------- première ouverture : trois bulles
+const INTRO = [["Tourner, zoomer, se déplacer", "Un doigt fait tourner la maquette, deux doigts zooment et la déplacent. « Vues » propose aussi les façades, le dessus, les coupes et les calques."],
+  ["Laisser une note à Claude", "« Notes » → « Commenter un endroit », puis touchez la maquette ou un plan. Vos notes partent toutes ensemble avec le bouton bleu « Envoyer »."],
+  ["Caméras et rendus", "Le ＋ en haut fige la vue actuelle en caméra. « Rendus » rassemble vos caméras, la galerie des images et vos demandes Blender et Krea."]];
+var inI = 0; function introShow(){ $("intro").hidden = false; $("inT").textContent = INTRO[inI][0]; $("inP").textContent = INTRO[inI][1];
+  $("inDots").innerHTML = INTRO.map((_, i) => '<i class="' + (i === inI ? "on" : "") + '"></i>').join(""); $("inNext").textContent = inI < INTRO.length - 1 ? "Suivant" : "C'est parti"; }
+function introEnd(){ $("intro").hidden = true; try { localStorage.setItem("atelier:intro-vue", "1"); } catch (e) {} }
+$("inSkip").onclick = introEnd; $("inNext").onclick = () => { if (inI < INTRO.length - 1) { inI++; introShow(); } else introEnd(); };
+try { if (!localStorage.getItem("atelier:intro-vue") && !location.hash.startsWith("#client")) setTimeout(introShow, 900); } catch (e) {}
 
 // ---------- mise en page : la 3D reste visible au-dessus du panneau ouvert (téléphone surtout)
 function layout(){ const H = innerHeight, vis = el => el && !el.hidden && getComputedStyle(el).display !== "none";
@@ -3094,7 +3186,7 @@ $("kOk").onclick = async () => { const c = curCam(); if (!c) return;
     "soleil=" + (SUN.real ? sunMoment() : "ambiance"), "cadre=" + (c.ar || 1.6).toFixed(3), v ? "version=" + v : null].filter(Boolean).join("; ");
   const note = $("kNote").value.trim();
   const txt = "Demande de rendu Krea (visionneuse) :\nK. [krea:cam:" + c.pos.map(x => (+x).toFixed(2)).join(",") + ">" + c.target.map(x => (+x).toFixed(2)).join(",") + "|" + c.lens + "mm] " + prm + (note ? "\nRemarque : " + note : "");
-  try { const anchor = await CM.anchorFor($("title")); await CM.sendToClaude({anchor, text: ctxT(txt)}); c.sent = true; saveCams(c); $("kNote").value = ""; closeSheets();
+  try { const anchor = await CM.anchorFor($("title")); await CM.sendToClaude({anchor, text: ctxT(txt)}); c.sent = true; saveCams(c); demAdd({resume: "Krea · " + (c.name || "caméra") + " · " + (AMB.find(a_ => a_[0] === K.amb) || [, K.amb])[1].toLowerCase() + (v ? " · version " + v : ""), cams: [c.id], type: "krea", note: note || ""}); $("kNote").value = ""; closeSheets();
     toast("Demande envoyée. Le rendu arrivera dans la conversation et sous cette caméra."); }
   catch (e) { toast(e && e.code === "consent_required" ? "Autorisez la page à commenter, puis réessayez." : "L'envoi a échoué (" + (e && e.code || "erreur") + ")."); } };
 
