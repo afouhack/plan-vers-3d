@@ -58,6 +58,19 @@ Traitement :
 Ce qui marche avec Krea :
 - Nano Banana Pro en édition, **sans « Style transfer »** : Krea 1 avec Style transfer réinterprète et change le point de vue ;
 - le prompt décrit ce que montre la source, sans rien inventer, et verrouille géométrie, baies et matériaux ;
-- en mode photo, la caméra doit être bien calée : un mauvais calage donne une maison qui flotte. Le calage se fait dans la visionneuse : à la main (tourner, zoomer, focale, fondu photo ↔ 3D) ou par points : « 📍 Point » puis le même endroit sur la maquette (accroché à l'angle le plus proche) et sur la photo (appui-glisser avec une loupe ×3). Dès 4 paires, « 🎯 Ajuster » calcule position, cap, inclinaison et focale (moindres carrés, plusieurs départs, sans roulis) et affiche l'écart moyen en pixels. Conseils à lui donner : 6 points ou plus, bien répartis, **pas tous sur la même façade** (faîte, autre façade, sol, voisins) ; au-delà d'environ 12 px d'écart, une paire est fausse. La focale EXIF de la photo (équivalent 24×36) sert d'appui quand elle existe : envoie les photos d'origine, pas des captures ni des recadrages. Les points restent sur la caméra (`pts`) pour reprendre le calage plus tard. Si l'incrustation est visiblement décalée, demande un nouveau calage plutôt que de dépenser des crédits.
+- en mode photo, la caméra doit être bien calée : un mauvais calage donne une maison qui flotte. **C'est toi qui cales** (voir « Caler une caméra sur une photo » ci-dessous) ; le calage par points de la visionneuse reste possible sur ordinateur, mais il est pénible au doigt sur téléphone.
 
 Rendu Blender d'une caméra sans Krea : `plan3d.py blender --glb … --beauty beauty.json --render rendu.jpg` (§7 bis). Caméras utiles : vue de rue à hauteur d'œil (1,6–1,7 m, focale 22–30), façade de face, angle de l'annexe, arrière, vue aérienne.
+
+## 9. Caler une caméra sur une photo (fait par Claude)
+
+L'utilisateur envoie la photo (l'originale, pas une capture : la focale EXIF aide). Tu cales, il valide.
+1. `plan3d.py calage grille --photo photo.jpg --out calage` → `photo_grille.jpg` : la photo avec une grille légendée en pixels de la photo d'origine. Regarde-la avec Read.
+2. `plan3d.py calage reperes --glb sortie/<phase>.glb --out calage [--cam x,y,z,tx,ty,tz,focale]` → `reperes.json` (angles de murs au sol et en haut, bouts du faîte, coins des baies) et des vues numérotées. Donne `--cam` approchée (d'où la photo semble prise) pour une vue proche de la photo ; sans `--cam`, 4 vues de 3/4.
+3. Relève sur la grille les pixels d'au moins 6 repères bien visibles et répartis, **pas tous sur une même façade** (faîte, autre façade, sol, voisins si la phase abords existe). Zoome au besoin : recadre la photo autour d'un point avec PIL et relis. Écris `paires.json` : `[{"id": 23, "px": [264, 209]}, …]` ; un point qui n'est pas un repère : `{"xyz": [x, y, z], "px": [...]}` (coordonnées maquette).
+4. `plan3d.py calage resoudre --photo photo.jpg --glb … --reperes calage/reperes.json --paires calage/paires.json --out calage --name rue --photo-index <n° de la photo dans la visionneuse>` → `camera.json` (position, cible, focale, cadre, photo), `superposition.jpg` (maquette à 55 % sur la photo ; carrés orange = tes relevés, points bleus = la maquette recalculée) et l'écart par point.
+5. Regarde la superposition. Écart moyen > ~8 px ou un point très au-dessus des autres : corrige ou retire la paire et relance. Ne montre que quand ça colle.
+6. Envoie `superposition.jpg` à l'utilisateur (SendUserFile) : « la maquette colle-t-elle à la photo ? ». Ses retours (« un peu plus à gauche », « trop haut ») : ajuste les relevés et relance.
+7. Validé : ajoute la caméra à `cameras_rendu.json` (liste ; garde `ar` et `photo`) et republie la visionneuse avec `--cameras` : elle apparaît dans le bandeau, déjà calée sur la photo, prête pour « ✨ Rendu Krea » en mode « Dans une photo ».
+
+Sur une photo d'essai de pose connue (35 mm, 1,60 m), 7 points relevés à l'œil sur la grille redonnent 34,4 mm et 1,78 m, avec une superposition sans décalage visible.

@@ -3133,6 +3133,197 @@ def cmd_krea(a):
     json.dump(res, open(os.path.join(a.out, "demandes.json"), "w"), indent=1, ensure_ascii=False)
     print(json.dumps(res, indent=1, ensure_ascii=False))
 
+
+# ----------------------------------------------------------------- calage d'une caméra sur une photo (fait par Claude)
+def _cal_axes(yaw, pit):
+    import numpy as np
+    f = np.array([math.sin(yaw) * math.cos(pit), math.cos(yaw) * math.cos(pit), math.sin(pit)])   # repère maquette, Z haut, yaw depuis +y horaire
+    r = np.cross(f, [0, 0, 1.0]); r /= np.linalg.norm(r); u = np.cross(r, f)
+    return f, r, u
+
+def cal_project(cam, pts, W, H):
+    """Projette des points maquette (Z haut) dans une image W×H : caméra {pos, target, lens} sans roulis, capteur 36 mm en largeur."""
+    import numpy as np
+    pos = np.array(cam["pos"], float); d = np.array(cam["target"], float) - pos; d /= np.linalg.norm(d)
+    yaw = math.atan2(d[0], d[1]); pit = math.asin(max(-1, min(1, d[2]))); f, r, u = _cal_axes(yaw, pit); th = 18 / cam["lens"]; ar = W / H
+    out = []
+    for P in pts:
+        v = np.array(P, float) - pos; z = v @ f
+        out.append(None if z < 0.05 else ((0.5 + 0.5 * (v @ r) / z / th) * W, (0.5 - 0.5 * (v @ u) / z / (th / ar)) * H))
+    return out
+
+def _cal_mesh(glb):
+    import trimesh, numpy as np
+    sc = trimesh.load(glb, force="scene"); parts = {}
+    for name, g in sc.geometry.items():
+        try: T = sc.graph.get(name)[0] if name in sc.graph.nodes else np.eye(4)
+        except Exception: T = np.eye(4)
+        nodes = [n for n in sc.graph.nodes_geometry if sc.graph[n][1] == name]
+        for n in nodes or [None]:
+            T = sc.graph[n][0] if n else np.eye(4); m = g.copy(); m.apply_transform(T)
+            m.vertices = np.column_stack([m.vertices[:, 0], -m.vertices[:, 2], m.vertices[:, 1]])   # glTF (Y haut) → maquette (Z haut)
+            mat = getattr(getattr(m.visual, "material", None), "name", None) or name
+            parts.setdefault((n or name), (m, str(mat)))
+    return parts
+
+def cal_reperes(glb):
+    """Points de repère faciles à reconnaître sur une photo : angles des murs (bas et haut), faîte, coins des baies."""
+    import numpy as np, trimesh
+    from shapely.geometry import Polygon, MultiPolygon
+    from shapely.ops import unary_union
+    parts = _cal_mesh(glb); reps = []
+    bld = [(k, m, mat) for k, (m, mat) in parts.items() if not str(k).startswith("Abords") and not mat.startswith(("Pelouse", "Voirie", "Paves", "Gravier"))]
+    walls = [m for k, m, mat in bld if re.match(r"(Brique|Crepi|Murs|Enduit|Bardage|Pierre)", mat) and not mat.startswith("Enduit_interieur")]
+    roofs = [m for k, m, mat in bld if re.match(r"(Toiture|Toit_plat|Rives|Couvre_mur)", mat)]
+    if walls:
+        W_ = trimesh.util.concatenate(walls); z0 = float(W_.vertices[:, 2].min())
+        polys = []
+        for t in W_.triangles:
+            pg = Polygon(t[:, :2])
+            if pg.area > 1e-4: polys.append(pg.buffer(0.01))
+        fp = unary_union(polys).buffer(0.05).buffer(-0.05).simplify(0.06)
+        geoms = list(fp.geoms) if isinstance(fp, MultiPolygon) else [fp]
+        big = max(geoms, key=lambda g: g.area)
+        V = W_.vertices
+        for (x, y) in list(big.exterior.coords)[:-1]:
+            near = V[np.hypot(V[:, 0] - x, V[:, 1] - y) < 0.35]
+            ztop = float(near[:, 2].max()) if len(near) else z0 + 2.6
+            reps.append({"label": "angle de mur, au sol", "xyz": [round(x, 3), round(y, 3), round(z0, 3)]})
+            reps.append({"label": "angle de mur, en haut", "xyz": [round(x, 3), round(y, 3), round(ztop, 3)]})
+    if roofs:
+        R = trimesh.util.concatenate(roofs).vertices; zt = R[:, 2].max(); top = R[R[:, 2] > zt - 0.08]
+        if len(top):
+            dv = top[:, :2] - top[:, :2].mean(0); ax = np.linalg.svd(dv, full_matrices=False)[2][0]; t = dv @ ax
+            for i in (int(t.argmin()), int(t.argmax())): reps.append({"label": "bout du faîte", "xyz": [round(float(c), 3) for c in top[i]]})
+    for k, m, mat in bld:
+        if not re.match(r"(Menuiseries|Chassis|Portes)", mat): continue
+        for comp in m.split(only_watertight=False):
+            b = comp.bounds; ext = b[1] - b[0]
+            if ext[2] < 0.4 or max(ext[0], ext[1]) < 0.4: continue
+            hz = 0 if ext[0] >= ext[1] else 1; dep = 1 - hz   # axe horizontal de la baie, axe de profondeur
+            out_ = b[0][dep] if abs(b[0][dep]) > abs(b[1][dep]) else b[1][dep]
+            for zlab, z in (("bas", b[0][2]), ("haut", b[1][2])):
+                for slab, hv in (("gauche", b[0][hz]), ("droit", b[1][hz])):
+                    P = [0, 0, z]; P[hz] = hv; P[dep] = out_
+                    reps.append({"label": f"coin {zlab} {slab} d'une baie", "xyz": [round(float(c), 3) for c in P]})
+    uniq = []
+    for r_ in reps:
+        if all(math.dist(r_["xyz"], q["xyz"]) > 0.12 for q in uniq): uniq.append(r_)
+    for i, r_ in enumerate(uniq): r_["id"] = i + 1
+    return uniq
+
+def _cal_visible(glb, cam, pts):
+    import numpy as np, trimesh
+    parts = _cal_mesh(glb); M_ = trimesh.util.concatenate([m for k, (m, mat) in parts.items() if not mat.startswith("Vitrage")])
+    pos = np.array(cam["pos"], float); vis = []
+    for P in pts:
+        d = np.array(P, float) - pos; L = np.linalg.norm(d); d /= L
+        try: locs, _, _ = M_.ray.intersects_location([pos], [d]); hit = min((np.linalg.norm(l - pos) for l in locs), default=1e9)
+        except Exception: hit = 1e9
+        vis.append(hit > L - 0.25)
+    return vis
+
+def _blender_view(glb, cam, W, H, out, transparent=False, samples=12):
+    bj = out + ".json"; json.dump({"cameras": [dict(cam, name="v", exact=True)], "size": f"{W}x{H}", "transparent": transparent,
+                                   "sun_azimuth": 150, "sun_elevation": 40}, open(bj, "w"))
+    subprocess.run([sys.executable, os.path.abspath(__file__), "blender", "--glb", glb, "--beauty", bj, "--render", out, "--samples", str(samples)],
+                   capture_output=True, text=True)
+    root, ext = os.path.splitext(out); res = f"{root}_v{'.png' if transparent else ext}"
+    return res if os.path.exists(res) else None
+
+def cmd_calage(a):
+    """Calage d'une caméra sur une photo, fait par Claude :
+    grille   → la photo avec une grille en pixels, pour relever les coordonnées des points ;
+    reperes  → points de repère numérotés de la maquette, dessinés sur des vues (ou sur la vue d'une caméra approchée) ;
+    resoudre → position, cap, inclinaison et focale depuis des paires repère ↔ pixel, puis superposition à valider."""
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
+    import numpy as np
+    os.makedirs(a.out, exist_ok=True)
+    try: font = ImageFont.truetype("DejaVuSans-Bold.ttf", 15); fs = ImageFont.truetype("DejaVuSans.ttf", 13)
+    except Exception: font = fs = ImageFont.load_default()
+    if a.mode == "grille":
+        im = ImageOps.exif_transpose(Image.open(a.photo)).convert("RGB"); W, H = im.size; k = 1600 / max(W, H); im = im.resize((int(W * k), int(H * k)))
+        d = ImageDraw.Draw(im); step = 50 if max(W, H) <= 1200 else 100 if max(W, H) <= 2600 else 200
+        for x in range(0, W, step):
+            X = x * k; major = x % (step * 2) == 0; d.line([(X, 0), (X, im.height)], fill=(255, 255, 0) if major else (255, 255, 255), width=1)
+            if major: d.text((X + 2, 2), str(x), fill=(255, 255, 0), font=fs, stroke_width=2, stroke_fill=(0, 0, 0))
+        for y in range(0, H, step):
+            Y = y * k; major = y % (step * 2) == 0; d.line([(0, Y), (im.width, Y)], fill=(255, 255, 0) if major else (255, 255, 255), width=1)
+            if major: d.text((2, Y + 2), str(y), fill=(255, 255, 0), font=fs, stroke_width=2, stroke_fill=(0, 0, 0))
+        out = os.path.join(a.out, "photo_grille.jpg"); im.save(out, quality=90)
+        print(json.dumps({"grille": out, "taille_photo": [W, H], "pas_px": step, "note": "coordonnées en pixels de la photo d'origine, origine en haut à gauche"})); return
+    if a.mode == "reperes":
+        reps = cal_reperes(a.glb); json.dump(reps, open(os.path.join(a.out, "reperes.json"), "w"), indent=1, ensure_ascii=False)
+        P = np.array([r_["xyz"] for r_ in reps]); c = (P.min(0) + P.max(0)) / 2; sz = float(np.linalg.norm(P.max(0) - P.min(0)))
+        if a.cam:
+            v = [float(x) for x in a.cam.split(",")]; cams = [{"pos": v[0:3], "target": v[3:6], "lens": v[6] if len(v) > 6 else 28}]
+        else:
+            cams = [{"pos": [c[0] + sx * sz * 0.9, c[1] + sy * sz * 0.9, 1.6], "target": [c[0], c[1], 2.0], "lens": 28} for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        W, H = (int(x) for x in a.size.split("x")); files = []
+        for i, cm in enumerate(cams):
+            img = _blender_view(a.glb, cm, W, H, os.path.join(a.out, f"vue{i + 1}.jpg"))
+            im = Image.open(img).convert("RGB") if img else Image.new("RGB", (W, H), (200, 210, 220)); d = ImageDraw.Draw(im)
+            pr = cal_project(cm, P, W, H); vis = _cal_visible(a.glb, cm, P)
+            for r_, q, ok in zip(reps, pr, vis):
+                if not q or not ok or not (0 <= q[0] < W and 0 <= q[1] < H): continue
+                d.ellipse([q[0] - 4, q[1] - 4, q[0] + 4, q[1] + 4], fill=(47, 111, 214), outline=(255, 255, 255))
+                d.text((q[0] + 6, q[1] - 16), str(r_["id"]), fill=(255, 255, 255), font=font, stroke_width=3, stroke_fill=(20, 40, 90))
+            f_ = os.path.join(a.out, f"reperes_vue{i + 1}.jpg"); im.save(f_, quality=90); files.append({"image": f_, "camera": cm})
+        print(json.dumps({"reperes": os.path.join(a.out, "reperes.json"), "nombre": len(reps), "vues": files}, ensure_ascii=False)); return
+    # resoudre
+    from scipy.optimize import least_squares
+    im0 = Image.open(a.photo); f35 = None
+    try: f35 = float(im0.getexif().get_ifd(0x8769).get(41989) or 0) or None
+    except Exception: pass
+    photo = ImageOps.exif_transpose(im0).convert("RGB"); W, H = photo.size; ar = W / H
+    lens_ex = a.lens or (f35 * 36 / (43.27 * ar / math.sqrt(1 + ar * ar)) if f35 else None)
+    reps = {r_["id"]: r_ for r_ in json.load(open(a.reperes))} if a.reperes and os.path.exists(a.reperes) else {}
+    pairs = json.load(open(a.paires)); Pm, Px = [], []
+    for q in pairs:
+        xyz = q.get("xyz") or reps[int(q["id"])]["xyz"]; Pm.append(xyz); Px.append(q["px"])
+    Pm = np.array(Pm, float); Px = np.array(Px, float)
+    if len(Pm) < 4: sys.exit("il faut au moins 4 paires")
+    cen = Pm.mean(0); cov = np.cov((Pm - cen).T); ev = np.sort(np.linalg.eigvalsh(cov)); flat = ev[0] < ev[2] * 0.004
+    prior_l = lens_ex or 28.0; wp = (0.2 if flat else 0.08) if lens_ex else (0.05 if flat else 0.004)
+    def res(x):
+        px_, py_, pz_, yaw, pit, ll = x; f, r, u = _cal_axes(yaw, pit); th = 18 / math.exp(ll); out = []
+        for P, q in zip(Pm, Px):
+            v = P - np.array([px_, py_, pz_]); z = v @ f
+            if z < 0.1: out += [3.0, 3.0]; continue
+            out += [((0.5 + 0.5 * (v @ r) / z / th) * W - q[0]) / H, ((0.5 - 0.5 * (v @ u) / z / (th / ar)) * H - q[1]) / H]
+        return np.array(out + [(ll - math.log(prior_l)) * wp])
+    sz = float(np.linalg.norm(Pm.max(0) - Pm.min(0))) or 10.0; z0 = float(Pm[:, 2].min()); best = None
+    for k in range(16):
+        for R in (sz * 0.8, sz * 1.4, sz * 2.2):
+            ang = k / 16 * 2 * math.pi; pos = np.array([cen[0] + R * math.sin(ang), cen[1] - R * math.cos(ang), z0 + 1.6]); d = cen - pos; d /= np.linalg.norm(d)
+            x0 = [*pos, math.atan2(d[0], d[1]), math.asin(d[2]), math.log(prior_l)]
+            try: s_ = least_squares(res, x0, loss="soft_l1", f_scale=0.01, bounds=([-1e4, -1e4, -1e4, -1e3, -1.3, math.log(8)], [1e4, 1e4, 1e4, 1e3, 1.3, math.log(200)]))
+            except Exception: continue
+            if best is None or s_.cost < best.cost: best = s_
+    px_, py_, pz_, yaw, pit, ll = best.x; f, r, u = _cal_axes(yaw, pit); pos = np.array([px_, py_, pz_])
+    cam = {"name": a.name, "pos": [round(float(v), 3) for v in pos], "target": [round(float(v), 3) for v in pos + f * max(3.0, float(np.linalg.norm(cen - pos)))],
+           "lens": round(math.exp(ll), 2), "ar": round(ar, 4)}
+    if a.photo_index is not None: cam["photo"] = a.photo_index
+    pr = cal_project(cam, Pm, W, H); err = [math.dist(p, q) if p else 1e9 for p, q in zip(pr, Px)]; rms = math.sqrt(sum(e * e for e in err) / len(err))
+    json.dump(cam, open(os.path.join(a.out, "camera.json"), "w"), indent=1)
+    # superposition : photo + maquette à moitié transparente + paires (photo en orange, maquette recalculée en bleu)
+    lay = _blender_view(a.glb, cam, min(W, 1600), int(round(min(W, 1600) / ar)), os.path.join(a.out, "maquette.png"), transparent=True)
+    ph = photo.resize((min(W, 1600), int(round(min(W, 1600) / ar)))); k = ph.width / W
+    if lay:
+        L = Image.open(lay).convert("RGBA").resize(ph.size); A = L.split()[3].point(lambda v: int(v * 0.55)); L.putalpha(A); ph.paste(L, (0, 0), L)
+    d = ImageDraw.Draw(ph)
+    for i, (p, q, e) in enumerate(zip(pr, Px, err)):
+        qx, qy = q[0] * k, q[1] * k
+        d.rectangle([qx - 5, qy - 5, qx + 5, qy + 5], outline=(232, 137, 26), width=3)
+        if p: px2, py2 = p[0] * k, p[1] * k; d.line([(qx, qy), (px2, py2)], fill=(255, 60, 60), width=2); d.ellipse([px2 - 4, py2 - 4, px2 + 4, py2 + 4], fill=(47, 111, 214))
+        d.text((qx + 7, qy - 18), str(pairs[i].get("id", i + 1)), fill=(255, 255, 255), font=font, stroke_width=3, stroke_fill=(0, 0, 0))
+    ov = os.path.join(a.out, "superposition.jpg"); ph.save(ov, quality=90)
+    g = float(z0)
+    print(json.dumps({"camera": cam, "fichier_camera": os.path.join(a.out, "camera.json"), "superposition": ov, "ecart_moyen_px": round(rms, 1),
+                      "ecart_par_point_px": {str(pairs[i].get("id", i + 1)): round(e, 1) for i, e in enumerate(err)},
+                      "focale_exif": round(lens_ex, 1) if lens_ex else None, "points_sur_un_plan": bool(flat),
+                      "hauteur_camera_m": round(float(pz_) - g, 2)}, ensure_ascii=False, indent=1))
+
 # ----------------------------------------------------------------- sauvegarde du projet
 def project_files(cfg_path):
     """Fichiers qui suffisent à refaire tout le projet : config, plans sources, textures, photos, questions, caméras.
@@ -3217,8 +3408,13 @@ def main():
     p.add_argument("text", nargs="?", default="", help="texte du commentaire (ou fichier)"); p.add_argument("--config"); p.add_argument("--glb")
     p.add_argument("--out", default="krea"); p.add_argument("--samples", type=int, default=96)
     p.add_argument("--composite", help="rendu transparent (PNG) à incruster"); p.add_argument("--photo", help="photo d'origine pour --composite")
+    p = sp.add_parser("calage", help="caler une caméra sur une photo : grille, reperes, resoudre")
+    p.add_argument("mode", choices=["grille", "reperes", "resoudre"]); p.add_argument("--photo"); p.add_argument("--glb"); p.add_argument("--out", default="calage")
+    p.add_argument("--reperes", help="reperes.json (pour resoudre avec des id)"); p.add_argument("--paires", help='paires.json : [{"id": 3, "px": [812, 455]}, {"xyz": [x, y, z], "px": [...]}]')
+    p.add_argument("--cam", help="caméra approchée pour reperes : x,y,z,tx,ty,tz[,focale]"); p.add_argument("--size", default="1200x800")
+    p.add_argument("--lens", type=float, help="focale connue (équivalent largeur 36 mm)"); p.add_argument("--name", default="photo"); p.add_argument("--photo-index", type=int)
     a = ap.parse_args()
-    {"inspect": cmd_inspect, "pdf2dxf": cmd_pdf2dxf, "build": cmd_build, "blender": cmd_blender, "viewer": cmd_viewer, "cams": cmd_cams, "krea": cmd_krea, "pack": cmd_pack, "unpack": cmd_unpack}[a.cmd](a)
+    {"inspect": cmd_inspect, "pdf2dxf": cmd_pdf2dxf, "build": cmd_build, "blender": cmd_blender, "viewer": cmd_viewer, "cams": cmd_cams, "krea": cmd_krea, "calage": cmd_calage, "pack": cmd_pack, "unpack": cmd_unpack}[a.cmd](a)
 
 if __name__ == "__main__":
     main()

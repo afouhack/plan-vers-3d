@@ -26,7 +26,7 @@ Tout passe par un seul script, `plan3d.py`, dans le dépôt GitHub privé `afouh
 | `docs/config.md` | avant d'écrire ou de corriger `config.json` : formats DWG/PDF, inspection, hauteurs, toutes les clés (murs, baies, toits, abords, matériaux, textures), lecture des façades, rives et angles |
 | `docs/phases.md` | avant la première phase : contrôles, planches, visionneuse, questions, traitement des commentaires, corrections fréquentes |
 | `docs/versions-sauvegarde.md` | versions A/B/C pour le client, sauvegarde après chaque phase, « reprends le projet … » |
-| `docs/rendus.md` | livraison (FBX Lumion…), rendu Blender gratuit, **rendus Krea demandés depuis la visionneuse** |
+| `docs/rendus.md` | livraison (FBX Lumion…), rendu Blender gratuit, **rendus Krea demandés depuis la visionneuse**, **calage d'une caméra sur une photo** (c'est toi qui cales, il valide la superposition) |
 
 ## 1. Préparer l'environnement
 
@@ -50,6 +50,7 @@ python3 plan3d.py build config.json --phase plan|murs|toit|abords   # sans phase
 python3 plan3d.py viewer --glb sortie/_phase_toit.glb --sheets sortie/planches/planches.json --questions questions.json \
   --config config.json --photos photos.json --cameras cameras_rendu.json --renders renders.json --title "Projet — phase" --out visionneuse
 python3 plan3d.py krea "<commentaire [krea:…]>" --config config.json --glb sortie/_phase_toit.glb --out krea
+python3 plan3d.py calage grille|reperes|resoudre …   # caler une caméra sur une photo de l'utilisateur (docs/rendus.md §9)
 ```
 
 ## 3. Ce que la visionneuse envoie
