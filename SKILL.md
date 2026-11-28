@@ -60,6 +60,7 @@ Les commentaires de l'utilisateur arrivent comme commentaires sur l'artifact (re
 - `[pt:x,y,z|objet]` : un point de la maquette ; `[plan:k:X,Y (planche)]` : un point d'une planche ou d'une photo ; `[réponse question n]` ;
 - `C1. [cam:…|28mm]` : une caméra de rendu (`plan3d.py cams`). Les caméras sont aussi gardées dans la base de la visionneuse : `db_list cameras` (`docs/rendus.md` §10) ;
 - `K. [krea:cam:…] mode=…; ambiance=…; soleil=…` : **une demande de rendu Krea**, à traiter tout de suite selon `docs/rendus.md` §8.
+- `Mail de modifications à intégrer` + `MAIL. gmail=…` et/ou `MAIL. texte :` : **un mail de modifications** (client, bureau d'études). Découpe-le en modifications suivies dans l'onglet « Modifs » de l'Atelier, selon `docs/atelier.md` (« Mail de modifications »).
 
 ## Limites actuelles
 

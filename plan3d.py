@@ -2174,6 +2174,11 @@ def beauty_render(objs, a):
     try: sc.cycles.use_denoising = True; sc.cycles.denoiser = "OPENIMAGEDENOISE"
     except Exception: pass
     sc.cycles.max_bounces = 6; sc.cycles.transparent_max_bounces = 6
+    if B.get("qualite") == "express":   # base pour Krea : moins de rebonds, échantillonnage adaptatif, débruitage
+        sc.cycles.max_bounces = 4; sc.cycles.diffuse_bounces = 2; sc.cycles.glossy_bounces = 2; sc.cycles.transmission_bounces = 4
+        sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = 0.05
+        try: sc.render.use_persistent_data = True
+        except Exception: pass
     try:
         sc.view_settings.view_transform = "AgX"; sc.view_settings.look = B.get("look", "AgX - Medium High Contrast")
     except Exception: pass
@@ -2269,7 +2274,11 @@ body.split #stage{bottom:calc(50% + var(--tb) / 2 + env(safe-area-inset-bottom) 
 #sheetBox img{position:absolute;left:0;top:0;transform-origin:0 0;user-select:none;-webkit-user-drag:none;max-width:none;pointer-events:none}
 #sheetOv{display:none}#sheetBox.ov #sheetOv{display:block}
 .mk{position:fixed;z-index:7;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;color:#fff;font:700 12.5px/26px system-ui,sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer;padding:0;display:none}
-.mk.q{background:var(--q)}.mk.q.done{background:#5a8f4e}.mk.n{background:var(--note)}
+.mk.q{background:var(--q)}.mk.q.done{background:#5a8f4e}.mk.n{background:var(--note)}.mk.m{background:#7a4fb5;border-radius:8px}.mk.m.ok{background:#5a8f4e}
+#mdList .it{display:flex;align-items:flex-start;gap:8px}#mdList .tx{flex:1}#mdList .tx small{display:block;margin-top:2px}#mdList .st{flex:none;border:0;border-radius:12px;padding:4px 9px;font:600 11.5px system-ui;min-height:30px;cursor:pointer;color:#fff;background:#7a4fb5}
+#mdList .st.faite{background:#c58a1d}#mdList .st.validee{background:#5a8f4e}#mdList .st.question{background:var(--q)}#mdList .it.validee b{opacity:.6}
+#mdList .cl{display:block;margin-top:3px;color:var(--q);font-size:12px}#mdMail{margin-top:8px;padding:8px;border:1px dashed var(--line);border-radius:10px}
+body.client #bMod{display:none!important}
 #compass{position:fixed;z-index:5;top:calc(8px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border-radius:50%;background:var(--bar);border:1px solid var(--line);padding:0;cursor:pointer;color:var(--ink)}
 #compass svg{width:100%;height:100%;display:block}#compass .n{fill:var(--acc)}
 [hidden]{display:none!important}
@@ -2403,13 +2412,14 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
   <h2 style="margin-top:10px">Ambiance</h2><div class="grid" id="kAmb"></div>
   <div class="small" id="kSun"></div><div class="kSum" id="kSum"></div>
   <textarea id="kNote" placeholder="Remarque (facultatif) : haie taillée devant, voiture dans l'allée…" style="min-height:46px;margin-bottom:4px"></textarea>
-  <div class="small">Une image = des crédits Krea. Le rendu arrive dans la conversation et sous la caméra.</div>
+  <div class="small">Une image = des crédits Krea. La base Blender est faite en mode express (rapide, Krea repeint tout). Le rendu arrive dans la conversation et sous la caméra.</div>
   <div class="row" style="position:sticky;bottom:-10px;background:var(--bar);padding:6px 0 2px"><button id="kOk" class="pri">Demander le rendu</button><button id="kCancel">Annuler</button></div></div>
 
 <div class="sheet" id="mBatch" role="dialog"><h2 style="font-size:14px;opacity:1">🎬 Rendus en lot</h2>
   <h2>Caméras <button id="bAllC" style="min-height:30px;font-size:12px;margin-left:6px;padding:0 8px">Toutes</button></h2><div class="grid2" id="bCams"></div>
   <div id="bVerBox"><h2 style="margin-top:10px">Versions du projet</h2><div class="grid" id="bVers"></div></div>
   <h2 style="margin-top:10px">Rendu</h2><div class="grid2"><button id="bTypeB">Blender seul (gratuit)</button><button id="bTypeK" class="on">Blender + Krea</button></div>
+  <div id="bQBox" hidden><h2 style="margin-top:10px">Qualité Blender</h2><div class="grid2"><button id="bQx">⚡ Express (~10 s/vue)</button><button id="bQf" class="on">Finale (plus lent)</button></div></div>
   <div id="bKBox"><h2 style="margin-top:10px">Ambiance Krea</h2><div class="grid" id="bAmb"></div>
     <div class="row" style="margin-top:6px"><button id="bPhoto" class="on">📷 Dans la photo quand la caméra est calée</button></div></div>
   <div class="small" id="btSun"></div>
@@ -2421,6 +2431,17 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
   <div class="grid2"><button id="ntAdd" class="pri">📍 Commenter un endroit</button><button id="ntQ">❓ Ses questions <span id="ntQn"></span></button></div>
   <h2 style="margin-top:10px" id="ntH">Vos notes pas encore envoyées</h2><div id="ntList"></div>
   <div class="row"><button id="ntSend" class="pri">Envoyer à Claude</button></div></div>
+
+<div class="sheet" id="mMod" role="dialog"><h2 style="font-size:14px;opacity:1">✉️ Modifications demandées</h2>
+  <div class="small" id="mdEmpty">Aucune modification pour l'instant. Quand un client ou un bureau d'études vous écrit, transmettez-moi le mail : je le découpe en modifications à suivre ici.</div>
+  <div id="mdList"></div>
+  <div class="row" style="margin-top:8px"><button id="mdOpen" class="pri">✉️ Me transmettre un mail</button></div>
+  <div id="mdMail" hidden>
+    <div class="small">Copiez le texte du mail (dans Mail ou Gmail : appui long → Tout sélectionner → Copier) et collez-le ici. Ou dictez-le.</div>
+    <textarea id="mdX" placeholder="Collez le texte du mail…" style="min-height:110px"></textarea>
+    <div class="small" style="margin-top:6px">Ou bien, s'il est dans votre Gmail, dites-moi comment le trouver :</div>
+    <input id="mdG" placeholder="Expéditeur ou objet (ex. : Dupont, modifs façade)" style="width:100%;box-sizing:border-box;min-height:40px;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:transparent;color:inherit;font:inherit">
+    <div class="row" style="position:sticky;bottom:-10px;background:var(--bar);padding:6px 0 2px;margin-top:8px"><button id="mdSend" class="pri">Envoyer à Claude</button><button id="mdCancel">Annuler</button></div></div></div>
 
 <div class="sheet" id="mMat" role="dialog"><h2 style="font-size:14px;opacity:1" id="mtT">Essai de matériaux</h2>
   <div class="small" id="mtHelp">Touchez un mur, un châssis, le toit… sur la maquette pour changer sa teinte.</div>
@@ -2458,6 +2479,7 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
   <button id="bViews"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>Vues</button>
   <button id="bPlans"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h8v10M11 4v6M15 14h6"/></svg>Plans</button>
   <button id="bGal"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg>Rendus<span class="badge q" id="gBadge" hidden></span></button>
+  <button id="bMod"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Modifs<span class="badge" id="mdBadge" hidden></span></button>
   <button id="bNotes"><svg viewBox="0 0 24 24"><path d="M5 4h14v12H9l-4 4z"/><path d="M9 9h6M9 12h4"/></svg>Notes<span class="badge" id="ntBadge" hidden></span></button>
   <button id="bQ" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg>Questions<span class="badge q" id="qBadge" hidden></span></button>
   <button id="bNote" hidden><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z"/><path d="M10 10h4M12 8v4"/></svg>Commenter</button>
@@ -2537,10 +2559,10 @@ function toDoc(v){ const p = v.clone().project(cam); if (p.z > 1 || Math.abs(p.x
   const r = renderer.domElement.getBoundingClientRect(); return {x: r.left + (p.x + 1) / 2 * r.width + scrollX, y: r.top + (1 - p.y) / 2 * r.height + scrollY}; }
 
 // ---------- feuilles (menus) : une seule ouverte à la fois
-const sheets = ["mViews", "mQ", "mNote", "mSend", "mKrea", "mBatch", "mProj", "mNotes", "mMat", "mProps"].map($);
+const sheets = ["mViews", "mQ", "mNote", "mSend", "mKrea", "mBatch", "mProj", "mNotes", "mMat", "mProps", "mMod"].map($);
 function openSheet(el){ if (typeof galClose === "function" && !$("gal").hidden) galClose(); sheets.forEach(s => s.classList.toggle("open", s === el && !el.classList.contains("open"))); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
 function closeSheets(){ if (typeof micStop === "function") micStop(); sheets.forEach(s => s.classList.remove("open")); document.body.classList.remove("krea"); syncTb(); if (typeof layout === "function") setTimeout(layout, 0); }
-function syncTb(){ $("bViews").classList.toggle("on", $("mViews").classList.contains("open")); $("bQ").classList.toggle("on", $("mQ").classList.contains("open"));
+function syncTb(){ $("bViews").classList.toggle("on", $("mViews").classList.contains("open")); if ($("bMod")) $("bMod").classList.toggle("on", $("mMod").classList.contains("open")); $("bQ").classList.toggle("on", $("mQ").classList.contains("open"));
   if ($("bNotes")) $("bNotes").classList.toggle("on", $("mNotes").classList.contains("open") || $("mQ").classList.contains("open") || $("mNote").classList.contains("open") || (typeof noteMode !== "undefined" && noteMode)); }
 $("bViews").onclick = () => openSheet($("mViews"));
 document.querySelectorAll("#mViews [data-v]").forEach(b => b.onclick = () => { view(b.dataset.v); closeSheets(); });
@@ -2660,6 +2682,7 @@ function renderMarks(){ layer.innerHTML = ""; marks = [];
   const add = (cls, label, onclick, at, plan) => { if (at) { const b = mkBtn(cls, label, onclick); marks.push({el: b, at}); }
     if (plan) { const b = mkBtn(cls, label, onclick); marks.push({el: b, plan}); } };
   QS.forEach((q, i) => add("mk q" + (q.done ? " done" : ""), "?" + (i + 1), () => openQ(i), q.at, q.plan));
+  if (!window.CLIENT_MODE && !/^#client/.test(location.hash)) (window.MODS || []).forEach(m => m.statut !== "validee" && (m.at || m.plan) && add("mk m" + (m.statut === "faite" ? " ok" : ""), "M" + m.n, () => modOpen(m.id), m.at, m.plan));
   notes.forEach((n, i) => n.cam ? add("mk c", "📷" + (i + 1), () => { fly(M(...n.cam.pos), M(...n.cam.target)); editNote(i); }, null, null)
                                : add("mk n", String(i + 1), () => editNote(i), n.at, n.plan)); dirty = true; }
 function mkBtn(cls, label, onclick){ const b = document.createElement("button"); b.className = cls; b.textContent = label; b.setAttribute("aria-label", label);
@@ -3064,7 +3087,7 @@ addEventListener("keydown", e => { if ($("lb").hidden) return; if (e.key === "Ar
 galSync();
 
 // ---------- rendus en lot : caméras × versions, Blender seul ou Blender + Krea, une seule demande
-const BT = {cams: new Set(), vers: new Set(), type: "krea", amb: "soleil", photo: true};
+const BT = {cams: new Set(), vers: new Set(), type: "krea", amb: "soleil", photo: true, q: "finale"};
 function bAmbBuild(){ if ($("bAmb").children.length) return;   // AMB est défini plus bas : construit à la première ouverture
   AMB.filter(a_ => a_[0] !== "photo").forEach(([k, t]) => { const b = document.createElement("button"); b.textContent = t; b.dataset.k = k; b.onclick = () => { BT.amb = k; bSync(); }; $("bAmb").appendChild(b); }); }
 function bVersList(){ return (window.VERSIONS || []).map(v => v.name); }
@@ -3075,6 +3098,7 @@ function bBuild(){ const bc = $("bCams"); bc.innerHTML = "";
 function bSync(){ $("bCams").querySelectorAll("button").forEach(b => b.classList.toggle("on", BT.cams.has(b.dataset.id)));
   $("bVers").querySelectorAll("button").forEach(b => b.classList.toggle("on", BT.vers.has(b.dataset.v)));
   $("bTypeB").classList.toggle("on", BT.type === "blender"); $("bTypeK").classList.toggle("on", BT.type === "krea"); $("bKBox").hidden = BT.type !== "krea";
+  $("bQBox").hidden = BT.type !== "blender"; $("bQx").classList.toggle("on", BT.q === "express"); $("bQf").classList.toggle("on", BT.q !== "express");
   $("bAmb").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === BT.amb)); $("bPhoto").classList.toggle("on", BT.photo);
   $("bAllC").textContent = BT.cams.size === cams.length && cams.length ? "Aucune" : "Toutes";
   $("btSun").textContent = SUN.real ? "Soleil réel : le " + new Date(SUN.date + "T12:00").toLocaleDateString("fr-BE", {day: "numeric", month: "long"}) + " à " + hLabel(SUN.hr) + " (réglable avec ☀)." : "Lumière : celle de l'ambiance (ou le vrai soleil, avec ☀).";
@@ -3088,13 +3112,14 @@ function openBatch(){ galClose(); if (!cams.length) { toast("Posez d'abord une c
 $("tBatch").onclick = openBatch; $("galBatch").onclick = openBatch; $("bCancel").onclick = () => closeSheets();
 $("bAllC").onclick = () => { if (BT.cams.size === cams.length) BT.cams.clear(); else cams.forEach(c => BT.cams.add(c.id)); bSync(); };
 $("bTypeB").onclick = () => { BT.type = "blender"; bSync(); }; $("bTypeK").onclick = () => { BT.type = "krea"; bSync(); }; $("bPhoto").onclick = () => { BT.photo = !BT.photo; bSync(); };
+$("bQx").onclick = () => { BT.q = "express"; bSync(); }; $("bQf").onclick = () => { BT.q = "finale"; bSync(); };
 $("bOk").onclick = async () => {
   if (!CM || !CM.sendToClaude) { toast("L'envoi n'est pas disponible ici : ouvrez la page sur claude.ai."); return; }
   try { const can = await CM.canSendToClaude(); if (can !== "available") { toast("L'envoi à Claude n'est pas disponible pour l'instant."); return; } } catch (e) {}
   const V = bVersList().length > 1 ? [...BT.vers] : [null], lines = [], note = $("btNote").value.trim();
   cams.filter(c => BT.cams.has(c.id)).forEach(c => V.forEach(v => {
     const photo = BT.type === "krea" && BT.photo && c.photo != null && SH[c.photo];
-    const prm = ["id=" + c.id, "nom=" + (c.name || ""), "type=" + BT.type, "mode=" + (photo ? "photo" : "batiment"), photo ? "photo=" + c.photo + ":" + SH[c.photo].name.replace(/[;\]]/g, " ") : null,
+    const prm = ["id=" + c.id, "nom=" + (c.name || ""), "type=" + BT.type, BT.type === "blender" && BT.q === "express" ? "qualite=express" : null, "mode=" + (photo ? "photo" : "batiment"), photo ? "photo=" + c.photo + ":" + SH[c.photo].name.replace(/[;\]]/g, " ") : null,
       "ambiance=" + (photo ? "photo" : BT.amb), "soleil=" + (SUN.real ? sunMoment() : "ambiance"), "cadre=" + (c.ar || 1.6).toFixed(3), v ? "version=" + v : null, propsParam()].filter(Boolean).join("; ");
     lines.push("K. [krea:cam:" + c.pos.map(x => (+x).toFixed(2)).join(",") + ">" + c.target.map(x => (+x).toFixed(2)).join(",") + "|" + c.lens + "mm] " + prm); }));
   const parts = []; let cur = [];
@@ -3108,7 +3133,7 @@ $("bOk").onclick = async () => {
 
 // ---------- dictée des commentaires et remarques (micro de la page ; sinon le micro du clavier du téléphone)
 var DICT = null, micT = null;
-const MICS = ["nX", "kNote", "btNote"].map(id => { const ta = $(id); if (!ta) return null;
+const MICS = ["nX", "kNote", "btNote", "mdX"].map(id => { const ta = $(id); if (!ta) return null;
   const w = document.createElement("div"); w.className = "micw"; ta.parentNode.insertBefore(w, ta); w.appendChild(ta);
   const b = document.createElement("button"); b.type = "button"; b.className = "mic"; b.textContent = "🎤"; b.hidden = true; b.setAttribute("aria-label", "Dicter"); w.appendChild(b);
   const pv = document.createElement("div"); pv.className = "micp"; w.after(pv);
@@ -3364,6 +3389,48 @@ async function demAdd(o){ const d = Object.assign({date: new Date().toISOString(
   if (!DB) return; try { await DB.collection(COLP + "demandes").add(d); } catch (e) {} }
 (async () => { try { const d = await window.claude?.use?.("db"); if (!d) return;
   d.collection(COLP + "demandes").onSnapshot(snap => { DEM = snap.docs.filter(x => x.exists).map(x => Object.assign({id: x.id}, x.data())).sort((a, b) => String(b.date).localeCompare(String(a.date))); demSync(); }, () => {}); } catch (e) {} })();
+
+// ---------- modifications demandées (mail d'un client, d'un bureau d'études…) : Claude les découpe, on suit leur statut
+window.MODS = [];
+const MST = {afaire: "À faire", faite: "Faite · à valider", validee: "Validée", question: "Question"}, MNEXT = {afaire: "faite", faite: "validee", validee: "afaire", question: "afaire"};
+function modSync(){ const L = $("mdList"); if (!L) return; L.innerHTML = ""; const M_ = window.MODS;
+  $("mdEmpty").hidden = M_.length > 0;
+  let src = null;
+  M_.forEach(m => { const k = m.source ? (m.source.de || "") + "|" + (m.source.date || "") + "|" + (m.source.objet || "") : "";
+    if (k !== src) { src = k; if (m.source) { const h = document.createElement("h2"); h.style.marginTop = "10px"; h.textContent = "✉️ " + [m.source.de, m.source.date, m.source.objet].filter(Boolean).join(" · "); L.appendChild(h); } }
+    const it = document.createElement("div"), tx = document.createElement("div"), b = document.createElement("b"), sm = document.createElement("small"), st = document.createElement("button");
+    it.className = "it " + (m.statut || "afaire"); tx.className = "tx"; b.textContent = "M" + m.n + ". " + (m.texte || "");
+    sm.textContent = [m.version ? "version " + m.version : null, m.at || m.plan ? "📍 repère sur la maquette" : null].filter(Boolean).join(" · "); tx.append(b, sm);
+    if (m.note) { const c = document.createElement("span"); c.className = "cl"; c.textContent = "Claude : " + m.note; tx.appendChild(c); }
+    st.className = "st " + (m.statut || "afaire"); st.textContent = MST[m.statut || "afaire"] || m.statut; st.setAttribute("aria-label", "Statut : " + st.textContent + ". Toucher pour changer");
+    st.onclick = e => { e.stopPropagation(); modSet(m.id, MNEXT[m.statut || "afaire"]); };
+    tx.onclick = () => modOpen(m.id); it.append(tx, st); L.appendChild(it); });
+  const n = M_.filter(m => m.statut === "afaire" || m.statut === "question" || !m.statut).length; $("mdBadge").hidden = !n; $("mdBadge").textContent = n;
+  if (typeof renderMarks === "function") renderMarks(); }
+async function modSet(id, statut){ const m = window.MODS.find(x => x.id === id); if (!m) return; m.statut = statut; modSync();
+  if (DB) { try { await DB.collection(COLP + "modifs").doc(id).update({statut, maj: new Date().toISOString().slice(0, 16)}); } catch (e) { try { await DB.collection(COLP + "modifs").doc(id).set(Object.assign({}, m, {id: undefined})); } catch (e2) {} } } }
+function modOpen(id){ const m = window.MODS.find(x => x.id === id); if (!m) return;
+  if (m.statut === "question" && typeof newNote === "function") { closeSheets(); newNote({at: m.at, plan: m.at ? undefined : m.plan, where: "Réponse à M" + m.n + " · " + (m.note || m.texte)}); return; }
+  if (m.at) { closeSheets(); const v = M(...m.at); fly(v.clone().add(cam.position.clone().sub(controls.target).setLength(Math.max(5, size * .5))), v); toast("M" + m.n + " : " + m.texte); }
+  else if (m.plan && SH[m.plan.sheet]) { closeSheets(); if (!document.body.classList.contains("split")) setSplit(true); setTimeout(() => showSheet(m.plan.sheet), 60); toast("M" + m.n + " : " + m.texte); } }
+$("bMod").onclick = () => { if ($("mMod").classList.contains("open")) { closeSheets(); return; } modSync(); $("mdMail").hidden = window.MODS.length > 0; $("mdOpen").hidden = !$("mdMail").hidden; openSheet($("mMod")); };
+$("mdOpen").onclick = () => { $("mdMail").hidden = false; $("mdOpen").hidden = true; setTimeout(() => $("mdX").focus(), 50); };
+$("mdCancel").onclick = () => { $("mdX").value = ""; $("mdG").value = ""; $("mdMail").hidden = true; $("mdOpen").hidden = false; };
+$("mdSend").onclick = async () => { const t = $("mdX").value.trim(), g = $("mdG").value.trim();
+  if (!t && !g) { toast("Collez le texte du mail, ou dites-moi comment le trouver dans Gmail."); return; }
+  if (!CM || !CM.sendToClaude) { toast("L'envoi n'est pas disponible ici : ouvrez la page sur claude.ai."); return; }
+  try { const can = await CM.canSendToClaude(); if (can !== "available") { toast("L'envoi à Claude n'est pas disponible pour l'instant."); return; } } catch (e) {}
+  const v = (window.VERSIONS || []).length > 1 ? curVersion : null;
+  const head = "Mail de modifications à intégrer" + (v ? " (version affichée : " + v + ")" : "") + " :";
+  const body = (g ? "MAIL. gmail=" + g.replace(/\n/g, " ") + "\n" : "") + (t ? "MAIL. texte :\n" + t : "");
+  const chunks = []; let rest = body; while (rest.length > 3600) { const k = rest.lastIndexOf("\n", 3600) > 2000 ? rest.lastIndexOf("\n", 3600) : 3600; chunks.push(rest.slice(0, k)); rest = rest.slice(k); } chunks.push(rest);
+  try { const anchor = await CM.anchorFor($("title"));
+    for (let i = 0; i < chunks.length; i++) await CM.sendToClaude({anchor, text: ctxT(head + (chunks.length > 1 ? " — partie " + (i + 1) + "/" + chunks.length : "") + "\n" + chunks[i])});
+    demAdd({resume: "Mail de modifications" + (g ? " · Gmail : " + g : ""), type: "mail", note: t ? t.slice(0, 140) : ""});
+    $("mdX").value = ""; $("mdG").value = ""; closeSheets(); toast("Mail transmis. Je le découpe en modifications : elles apparaîtront dans « Modifs ».");
+  } catch (e) { toast("Envoi impossible : " + (e && e.message || e)); } };
+(async () => { try { const d = await window.claude?.use?.("db"); if (!d) { modSync(); return; }
+  d.collection(COLP + "modifs").onSnapshot(snap => { window.MODS = snap.docs.filter(x => x.exists).map(x => Object.assign({id: x.id}, x.data())).sort((a, b) => (a.n || 0) - (b.n || 0)); modSync(); }, () => {}); } catch (e) { modSync(); } })();
 function camsTab(body){ const top = document.createElement("div"); top.className = "row"; top.style.marginBottom = "10px";
   const nb = document.createElement("button"); nb.textContent = "＋ Nouvelle caméra (vue actuelle)"; nb.style.flex = "1"; nb.onclick = () => { galClose(); newCam(); }; top.appendChild(nb); body.appendChild(top);
   const L = document.createElement("div"); L.className = "lst"; body.appendChild(L);
@@ -3779,6 +3846,7 @@ def parse_krea(text):
                     "mode": kv.get("mode", "batiment"), "photo": int(ph.split(":")[0]) if ph and ph.split(":")[0].isdigit() else None,
                     "photo_name": ph.split(":", 1)[1] if ph and ":" in ph else None, "ambiance": kv.get("ambiance", "soleil"),
                     "soleil": kv.get("soleil", "ambiance"), "ar": float(kv.get("cadre", 1.6)), "version": kv.get("version"), "type": kv.get("type", "krea"),
+                    "qualite": kv.get("qualite") or ("express" if kv.get("type", "krea") == "krea" else "finale"),
                     "note": (m.group(9) or "").strip(),
                     "scene": [dict(zip(("t", "x", "y", "r"), [it.split(":")[0]] + [float(v) for v in it.split(":")[1].split(",")])) for it in kv.get("scene", "").split("|") if ":" in it]})
     return out
@@ -3823,8 +3891,10 @@ def cmd_krea(a):
     geo = cfg.get("geo"); res = []
     for q in reqs:
         d = os.path.join(a.out, (re.sub(r"[^\w-]+", "_", q["name"]) or q["id"]) + (f"_v{q['version']}" if q.get("version") else "")); os.makedirs(d, exist_ok=True)
-        W = 1600 if q["ar"] >= 1 else int(round(1600 * q["ar"])); H = int(round(W / q["ar"]))
-        B = {"cameras": [{"name": "base", "pos": q["pos"], "target": q["target"], "lens": q["lens"], **({"exact": True} if q["mode"] == "photo" else {})}],
+        xp = q["qualite"] == "express"   # Krea repeint matériaux et lumière : la base n'a besoin que de la géométrie, du cadrage et des ombres
+        L_ = 1280 if xp else 1600; W = L_ if q["ar"] >= 1 else int(round(L_ * q["ar"])); H = int(round(W / q["ar"]))
+        smp = min(a.samples, 16) if xp else a.samples
+        B = {"qualite": q["qualite"], "cameras": [{"name": "base", "pos": q["pos"], "target": q["target"], "lens": q["lens"], **({"exact": True} if q["mode"] == "photo" else {})}],
              "size": f"{W}x{H}"}
         if q["mode"] == "photo": B["transparent"] = True
         if q.get("scene"): B["proxies"] = q["scene"]
@@ -3842,7 +3912,7 @@ def cmd_krea(a):
         glb = vglb.get(q.get("version") or "", a.glb or "sortie/<Projet>.glb")
         base = os.path.join(d, "base.png" if q["mode"] == "photo" else "base.jpg")
         r = {"demande": q, "dossier": d, "beauty": bj,
-             "blender": f"python3 plan3d.py blender --glb {glb} --beauty {bj} --render {base} --samples {a.samples}",
+             "blender": f"python3 plan3d.py blender --glb {glb} --beauty {bj} --render {base} --samples {smp}",
              "image_base": os.path.splitext(base)[0] + "_base" + (".png" if q["mode"] == "photo" else ".jpg"),
              **({"prompt": krea_prompt(q, cfg), "modele_conseille": "Nano Banana Pro (édition d'image, sans « style transfer »)"} if q["type"] == "krea" else {"krea": "non : rendu Blender seul"}),
              "galerie": [{"kind": "blender", "file": "<image_base>", "cam": q["id"], "camName": q["name"], "version": q.get("version"), "title": q["ambiance"] if q["type"] == "krea" else "rendu"}]

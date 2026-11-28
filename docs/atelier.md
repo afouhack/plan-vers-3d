@@ -21,6 +21,7 @@ Les anciens fichiers d'une version précédente restent stockés ; supprime-les 
 - `projets/<id>` : `nom, titre, phase, date, scripts` (ids des fichiers dans l'ordre de chargement), `fichiers`.
 - `projets/<id>/cameras/<camId>` : les caméras (même forme que dans `docs/rendus.md` §10).
 - `projets/<id>/galerie/<imgId>` : la galerie (même forme, les images téléversées sur l'Atelier).
+- `projets/<id>/modifs/<modId>` : les modifications demandées (onglet « Modifs ») : `{n, texte, statut: afaire|faite|validee|question, note, at: [x,y,z] | plan: {sheet, x, y}, version, source: {de, date, objet}}`.
 
 Chaque message envoyé depuis l'Atelier commence par `[projet:<id> — <nom>]` : c'est ce qui dit de quel projet parlent les commentaires, caméras et demandes de rendu.
 
@@ -56,3 +57,16 @@ L'utilisateur remplit nom, client, adresse, situation (existant / terrain nu), r
 1. Regarde les photos (`read_asset`, ≤ 1 Mo chacune) pour les matériaux et l'environnement ; pour un calage ou une incrustation, il faudra l'original en pièce jointe.
 2. Démarre le projet normalement (`docs/demarrage.md`), avec l'**id existant** et l'adresse pour le vrai nord.
 3. À la première maquette, complète `projets/<id>` (`update`, `ifVersion` : `scripts`, `fichiers`, `phase`, `titre`) : la carte quitte « en préparation » et le projet s'ouvre. Passe sa demande « Nouveau projet » à `faite`.
+
+## Mail de modifications
+
+L'onglet « ✉️ Modifs » de chaque projet sert à suivre les changements demandés par mail. L'utilisateur colle le texte du mail (ou le dicte), et/ou indique comment le trouver dans Gmail. Il arrive un message `[projet:…] Mail de modifications à intégrer (version affichée : …)` avec `MAIL. gmail=<expéditeur ou objet>` et/ou `MAIL. texte :` suivi du mail.
+
+1. Si `MAIL. gmail=` est là et que Gmail est connecté : `search_threads` avec ces mots, prends le fil le plus récent qui correspond, lis-le (`get_thread`). Plusieurs candidats : demande lequel. Pas de Gmail : travaille sur le texte collé, ou demande-le.
+2. Découpe le mail en modifications **une par changement concret** (« porte d'entrée vitrée », « ardoise au lieu de tuiles »), dans les mots du client, sans en inventer. Ignore les politesses et ce qui ne touche pas la maquette (prix, délais) ; mentionne-les seulement dans ta réponse.
+3. Pour chacune : localise-la sur la maquette quand c'est possible (`at` : coordonnées maquette du centre de l'élément, comme `[pt:…]`), sinon sur une planche (`plan`). Ambiguë ou en contradiction avec les plans : `statut: "question"` et `note` = ta question, courte. Sinon `statut: "afaire"`.
+4. Écris les documents avec `db_write` dans `projets/<id>/modifs/` (ids `m1`, `m2`…, `n` continue la numérotation existante ; `source` = expéditeur, date jj/mm, objet). L'utilisateur les voit tout de suite, avec les repères M1, M2… sur la 3D.
+5. Réponds dans le fil : la liste numérotée, tes questions, et ce que tu proposes (en général une **nouvelle version** du projet, voir `docs/versions-sauvegarde.md`, plutôt que modifier la version validée). Attends son feu vert avant de modeler.
+6. Quand une modification est faite : mets `statut: "faite"` et `version` (ex. « C »). C'est lui qui passe en « validee » (bouton du statut). Sa réponse à une question arrive comme un commentaire « Réponse à M<n> · … ».
+7. En fin de lot, propose un brouillon de réponse Gmail au client (`create_draft`) avec le récapitulatif et les images avant/après, jamais un envoi direct.
+
