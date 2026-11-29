@@ -57,7 +57,7 @@ Capacités de l'Atelier : `{"comments": {"customAnchors": true}, "db": {"rules":
 
 ## Nouveau projet : tout part de la discussion
 
-L'utilisateur ouvre une nouvelle discussion (dans le Projet claude.ai « Atelier 3D », nommée « 3D — <nom> »), joint plans et photos, et écrit « nouveau projet <nom>, <adresse> … ». C'est la seule action de son côté : l'Atelier n'a plus de formulaire de création.
+L'utilisateur range plans et photos dans son Google Drive (`Atelier 3D/<nom>/`, voir `docs/demarrage.md`), ouvre une nouvelle discussion (dans le Projet claude.ai « Atelier 3D », nommée « 3D — <nom> ») et écrit « nouveau projet <nom>, <adresse> … ». Il peut aussi joindre les fichiers directement. C'est la seule action de son côté : l'Atelier n'a plus de formulaire de création.
 
 1. Crée la fiche dans l'Atelier, avant toute lecture du plan : `db_write set projets/<id>` (id = nom en minuscules sans accents + 4 caractères) avec `nom, titre, phase: "plans reçus", date, client, adresse, situation (existant | terrain), remarque, scripts: [], discussion` (adresse de cette discussion : la ligne `Claude-Session:` des consignes de commit). La carte apparaît tout de suite sur l'accueil, avec 💬.
 2. Photos : réduis-les (1800 px, JPEG 85), un seul `upload_asset` sur l'Atelier, puis `projets/<id>/galerie/photo-n` (`kind: "photo"`, `title`, `asset`, `date`).

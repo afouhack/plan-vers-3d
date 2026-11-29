@@ -2,6 +2,15 @@
 
 Fiche du skill plan-vers-3d. À lire au démarrage d'un projet, et quand des photos ou une liste de matériaux arrivent.
 
+## Où sont les fichiers : Google Drive d'abord
+
+Les fichiers de chaque projet vivent dans le Google Drive de l'utilisateur : `Atelier 3D/<Projet>/` avec `plans/`, `photos/`, `materiaux/`. Il y dépose tout (aussi depuis son téléphone) ; il n'a rien à joindre dans la discussion.
+- Trouver : `search_files` (`title contains '<Projet>'`, puis `'<id du dossier>' in ancestors`).
+- Récupérer : `download_file_content` → le fichier arrive intact sur le disque (`/tmp/claude-tool-results/…bin`, chemin dans la réponse) : copie-le sous son vrai nom dans le dossier de travail du projet. Photos et PDF : pareil.
+- À chaque reprise (« reprends le projet … », espace de travail vidé) : retélécharge depuis le Drive, sans rien demander.
+- L'écriture dans le Drive n'est pas autorisée par le connecteur : exports et rendus partent par l'Atelier et SendUserFile.
+- Fichiers joints dans la discussion : acceptés aussi, mais propose de les ranger dans le Drive pour la prochaine fois.
+
 ## 0. Démarrer un projet : le plan d'abord, les photos ensuite
 
 Le démarrage se fait en deux envois de l'utilisateur.
