@@ -39,7 +39,7 @@ Le dépôt est public : `git clone --depth 1 https://github.com/afouhack/plan-ve
 
 ## 2. Déroulé
 
-1. **Le plan arrive** → `inspect` (lis `docs/demarrage.md` et `docs/config.md`). Message court : niveaux, emprise, calques des murs et des baies, façades et coupes trouvées, échelle, **nord** (flèche du DXF, à vérifier sur Maps). Demande des photos (existant ou terrain nu). Envoie la fiche de départ (✅ lu dans le DXF / 🟡 par défaut / ❓ manquant). Ne bloque pas : commence la config.
+1. **Le plan arrive** (« nouveau projet … » dans une nouvelle discussion) → crée d'abord la carte dans l'Atelier (`docs/atelier.md`, « Nouveau projet »), puis `inspect` (lis `docs/demarrage.md` et `docs/config.md`). Message court : niveaux, emprise, calques des murs et des baies, façades et coupes trouvées, échelle, **nord** (flèche du DXF, à vérifier sur Maps). Demande des photos (existant ou terrain nu). Envoie la fiche de départ (✅ lu dans le DXF / 🟡 par défaut / ❓ manquant). Ne bloque pas : commence la config.
 2. **`build --phase plan`** → `analyse_plans.png`. Fais valider la lecture du plan avant toute 3D.
 3. **`--phase murs`**, puis **`--phase toit`**, puis **`--phase abords`** (lis `docs/phases.md`). À chaque fois : contrôles `[OK]/[ATTENTION]/[ERREUR]`, auto-revue sur `comparaison_<vue>_*.png`, maquette publiée dans l'**Atelier 3D** en une étape avec `plan3d.py publier` (`docs/atelier.md`, pas de nouvelle visionneuse ; la page ouverte se met à jour en direct), questions dans la visionneuse, **attente de sa validation**. Ses commentaires arrivent groupés : traite-les ensemble, relance la phase une fois, réponds dans chaque fil.
 4. **Sauvegarde** à la fin de chaque phase validée (`docs/versions-sauvegarde.md`).
@@ -60,7 +60,7 @@ Les commentaires de l'utilisateur arrivent comme commentaires sur l'artifact (re
 - `[pt:x,y,z|objet]` : un point de la maquette ; `[plan:k:X,Y (planche)]` : un point d'une planche ou d'une photo ; `[réponse question n]` ;
 - `C1. [cam:…|28mm]` : une caméra de rendu (`plan3d.py cams`). Les caméras sont aussi gardées dans la base de la visionneuse : `db_list cameras` (`docs/rendus.md` §10) ;
 - `K. [krea:cam:…] type=…; mode=…; ambiance=…; soleil=…; version=…` : **une demande de rendu** (Krea, ou Blender seul ; une ligne par caméra × version pour un rendu en lot), à traiter tout de suite selon `docs/rendus.md` §8 (`scene=` : repères de mise en scène). Chaque image produite va dans la galerie (§10).
-- `Nouveau projet créé depuis l'Atelier`, `Nouvelle version X depuis l'essai de matériaux` (lignes `M.`), `Planche PDF` (lignes `P.`), `Annotation d'un rendu` : voir `docs/atelier.md`. Mets à jour l'état de chaque demande dans `projets/<id>/demandes` (en cours, faite).
+- `Nouvelle version X depuis l'essai de matériaux` (lignes `M.`), `Planche PDF` (lignes `P.`), `Annotation d'un rendu` : voir `docs/atelier.md`. Mets à jour l'état de chaque demande dans `projets/<id>/demandes` (en cours, faite).
 - `Mail de modifications à intégrer` + `MAIL. gmail=…` et/ou `MAIL. texte :` : **un mail de modifications** (client, bureau d'études). Découpe-le en modifications suivies dans l'onglet « Modifs » de l'Atelier, selon `docs/atelier.md` (« Mail de modifications »).
 
 ## Limites actuelles

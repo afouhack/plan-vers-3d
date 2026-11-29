@@ -55,14 +55,14 @@ Messages que tu peux recevoir (toujours précédés de `[projet:<id> — <nom>]`
 
 Capacités de l'Atelier : `{"comments": {"customAnchors": true}, "db": {"rules": [{"path": "projets", "read": "view", "write": "admin"}]}, "user": {}, "assets": {}, "dictation": {}, "downloads": true}`.
 
-## Nouveau projet créé depuis l'accueil
+## Nouveau projet : tout part de la discussion
 
-L'utilisateur remplit nom, client, adresse, situation (existant / terrain nu), remarque, et dépose ses photos (dossier ou fichiers). L'appli crée `projets/<id>` (`phase: "plans à recevoir"`, `scripts: []`, `client`, `adresse`, `situation`, `remarque`, `plans_annonces`), range les photos réduites dans `projets/<id>/galerie/photo-n` (`kind: "photo"`) et m'envoie : `[projet:<id> — <nom>] Nouveau projet créé depuis l'Atelier : … ; plans annoncés : …`.
+L'utilisateur ouvre une nouvelle discussion (dans le Projet claude.ai « Atelier 3D », nommée « 3D — <nom> »), joint plans et photos, et écrit « nouveau projet <nom>, <adresse> … ». C'est la seule action de son côté : l'Atelier n'a plus de formulaire de création.
 
-**Les plans ne passent pas par l'appli** : mon espace de travail ne peut pas télécharger les fichiers de l'artifact, et `read_asset` met le contenu dans la conversation (inutilisable pour un DXF). L'appli lui demande donc de les joindre dans la conversation (📎). À réception :
-1. Regarde les photos (`read_asset`, ≤ 1 Mo chacune) pour les matériaux et l'environnement ; pour un calage ou une incrustation, il faudra l'original en pièce jointe.
-2. Démarre le projet normalement (`docs/demarrage.md`), avec l'**id existant** et l'adresse pour le vrai nord.
-3. À la première maquette, complète `projets/<id>` (`update`, `ifVersion` : `scripts`, `fichiers`, `phase`, `titre`) : la carte quitte « en préparation » et le projet s'ouvre. Passe sa demande « Nouveau projet » à `faite`.
+1. Crée la fiche dans l'Atelier, avant toute lecture du plan : `db_write set projets/<id>` (id = nom en minuscules sans accents + 4 caractères) avec `nom, titre, phase: "plans reçus", date, client, adresse, situation (existant | terrain), remarque, scripts: [], discussion` (adresse de cette discussion : la ligne `Claude-Session:` des consignes de commit). La carte apparaît tout de suite sur l'accueil, avec 💬.
+2. Photos : réduis-les (1800 px, JPEG 85), un seul `upload_asset` sur l'Atelier, puis `projets/<id>/galerie/photo-n` (`kind: "photo"`, `title`, `asset`, `date`).
+3. Ce qui manque (adresse, existant ou terrain nu) : une seule question courte, sans bloquer ; l'adresse sert au vrai nord.
+4. Démarre normalement (`docs/demarrage.md`). À la première maquette, `publier` complète la fiche et la carte quitte « en préparation ».
 
 ## Mail de modifications
 

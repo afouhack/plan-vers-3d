@@ -3571,7 +3571,7 @@ ATELIER_BOOT = """<style>
 #np .plans{font-size:13px;margin-top:8px;padding:8px 10px;border-radius:10px;background:light-dark(#fdf6e7,#2c2618)}
 #np .row{display:flex;gap:8px;margin-top:14px}#np .row .pri{background:#2d6cdf;border-color:#2d6cdf;color:#fff}
 #np .msg{font-size:13.5px;margin-top:10px}
-.card{position:relative}.card a.chat{position:absolute;right:8px;top:8px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:20px;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.card{position:relative}.card.info{cursor:default;padding:14px;text-align:center}.card.info small{display:block;font-size:12.5px;opacity:.75;margin-top:6px;line-height:1.4}.card a.chat{position:absolute;right:8px;top:8px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:20px;box-shadow:0 2px 8px rgba(0,0,0,.2)}
 </style>
 <div id="home"><div class="in"><h1>Atelier 3D</h1><div class="sub" id="hSub">Chargement…</div><div class="cards" id="hCards"></div><div id="npBox"></div></div></div>
 <script>
@@ -3634,7 +3634,8 @@ ATELIER_BOOT = """<style>
         const dm = await db.collection("projets/" + p.id + "/demandes").where("statut", "in", ["envoyee", "en_cours"]).get();
         if (dm.size) { const t = b.querySelector(".tag"); t.hidden = false; t.textContent = "⏳ " + dm.size + " en cours"; } } catch (e) {} })(); }
   try { let f1 = true; db.collection("projets").onSnapshot(() => { if (f1) { f1 = false; return; } if (document.getElementById("home") && !$h("np") && document.visibilityState === "visible") location.reload(); }, () => {}); } catch (e) {}
-  const nb = document.createElement("button"); nb.className = "card new"; nb.innerHTML = "<span>＋</span>Nouveau projet"; nb.onclick = newProject; C.appendChild(nb);
+  // nouveau projet : tout part de la discussion (plans, photos, adresse), Claude crée la carte ici
+  const nb = document.createElement("div"); nb.className = "card new info"; nb.innerHTML = "<span>＋</span><b>Nouveau projet</b><small>Ouvrez une discussion dans le Projet « Atelier 3D », joignez plans et photos, et écrivez « nouveau projet », avec le nom et l'adresse. La carte apparaîtra ici.</small>"; C.appendChild(nb);
 
   // ---- nouveau projet
   function newProject(){ const box = $h("npBox"); const st = {sit: "existant", photos: [], plans: []};
