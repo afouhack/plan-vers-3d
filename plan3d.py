@@ -31,6 +31,7 @@ MATERIALS = {
     "Chassis_anthracite": {"color": [56, 60, 64], "rough": 0.4, "metal": 0.2},
     "Portes": {"color": [92, 56, 33], "rough": 0.5},
     "Poignees": {"color": [150, 150, 155], "rough": 0.3, "metal": 1.0},
+    "Tirant_noir": {"color": [18, 18, 20], "rough": 0.5},
     "Vitrage": {"color": [150, 200, 240], "rough": 0.05, "alpha": 0.25},
     "Vitrage_depoli": {"color": [240, 245, 250], "rough": 0.5, "alpha": 0.7},
     "Rives": {"color": [77, 77, 84], "rough": 0.5, "metal": 0.2},
@@ -834,6 +835,7 @@ def build_openings(lv, an, z0, H, overrides, add, zones=()):
         else:
             inner = box(-W / 2 + fw, zb, W / 2 - fw, zt - fw)
         rings, glass, frost, panels, handles = [outer.difference(inner)], [], [], [], []
+        flats, pulls = [], []
         ib = inner.bounds; top_leaf = min(ib[3], zt - fw) if arch else ib[3]
         if arch:
             fan = inner.intersection(box(-W, zt + 0.025, W, zt + W))
@@ -847,7 +849,8 @@ def build_openings(lv, an, z0, H, overrides, add, zones=()):
             glass.append(box(ib[0] + 0.04, top_leaf - tr + 0.065, ib[2] - 0.04, top_leaf - 0.04))
             top_leaf = top_leaf - tr - 0.025
         wi = ib[2] - ib[0]
-        # composition : g = vitrage fixe, f = dépoli, p = porte pleine (lames), d = porte vitrée ; largeurs relatives optionnelles
+        # composition : g = vitrage fixe, f = dépoli, p = porte pleine (lames), e = porte pleine lisse à tirant intégré,
+        # d = porte vitrée ; largeurs relatives optionnelles
         lay = oc.get("layout")
         if lay:
             items_ = [(x.split(":")[0], float(x.split(":")[1]) if ":" in x else 1.0) for x in lay.split()]
@@ -856,7 +859,7 @@ def build_openings(lv, an, z0, H, overrides, add, zones=()):
             kd = ("d" if oc.get("glazed_door") else "p") if fill == "door" else ("f" if fill == "frosted" else "g")
             items_ = [(kd, 1.0)] * n
         tot = sum(w_ for _, w_ in items_); xa = ib[0]
-        doors_ = [i for i, (k_, _) in enumerate(items_) if k_ in ("p", "d")]
+        doors_ = [i for i, (k_, _) in enumerate(items_) if k_ in ("p", "d", "e")]
         for k, (kd, w_) in enumerate(items_):
             xb = xa + wi * w_ / tot
             lf = box(xa, ib[1], xb, top_leaf)
@@ -865,6 +868,14 @@ def build_openings(lv, an, z0, H, overrides, add, zones=()):
             if kd == "p":
                 ny = max(2, round((inn.bounds[3] - inn.bounds[1]) / 0.22)); hh = (inn.bounds[3] - inn.bounds[1]) / ny
                 panels.append(unary_union([box(inn.bounds[0], inn.bounds[1] + j * hh + 0.006, inn.bounds[2], inn.bounds[1] + (j + 1) * hh - 0.006) for j in range(ny)]))
+            elif kd == "e":   # panneau lisse + rainure verticale noire côté serrure (tirant intégré), serrure inox
+                flats.append(inn)
+                ib2 = inn.bounds; right_ = (k == doors_[-1] and len(doors_) > 1) is False
+                if oc.get("lock_side") in ("left", "right"): right_ = oc["lock_side"] == "right"
+                gx = ib2[2] - 0.17 if right_ else ib2[0] + 0.07
+                pulls.append(box(gx, ib2[1] + 0.12, gx + 0.10, ib2[3] - 0.12))
+                lx = gx - 0.035 if right_ else gx + 0.115
+                handles.append(box(lx, zb + 1.02, lx + 0.02, zb + 1.10))
             elif kd == "f":
                 frost.append(inn)
             else:
@@ -881,6 +892,8 @@ def build_openings(lv, an, z0, H, overrides, add, zones=()):
         for g in panels:
             add(dmat, profile_mesh(g, 0.05, (cx, cy), u, off))
             add(dmat, profile_mesh(g.envelope, 0.04, (cx, cy), u, off))
+        for g in flats: add(dmat, profile_mesh(g, 0.06, (cx, cy), u, off))
+        for g in pulls: add("Tirant_noir", profile_mesh(g, 0.064, (cx, cy), u, off))
         for g in handles: add("Poignees", profile_mesh(g, 0.10, (cx, cy), u, off))
         # --- seuil / appui
         if es != 0 and oc.get("sill_stone", True):
