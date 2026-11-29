@@ -2758,7 +2758,7 @@ loadModel(window.MODEL_B64);
       if (!v.file) { loadModel(window.MODEL_B64); return; }
       if (window.MODEL_B64_V && window.MODEL_B64_V[v.name]) { loadModel(window.MODEL_B64_V[v.name]); return; }
       toast("Chargement de la version " + v.name + "…");
-      const vf = (window.ATELIER_FICHIERS || {})[v.file] ? "/_blob/" + window.ATELIER_FICHIERS[v.file] : v.file;
+      const vm = (window.ATELIER_FICHIERS || {})[v.file], vf = vm ? (/[\/.]/.test(vm) ? vm : "/_blob/" + vm) : v.file;
       fetch(vf).then(r => { if (!r.ok) throw 0; return r.text(); }).then(t => { const sc_ = document.createElement("script"); sc_.textContent = t; document.head.appendChild(sc_); loadModel(window.MODEL_B64_V[v.name]); })
         .catch(() => { const sc_ = document.createElement("script"); sc_.src = vf; sc_.onload = () => loadModel(window.MODEL_B64_V[v.name]); sc_.onerror = () => toast("La version " + v.name + " n'a pas pu être chargée."); document.head.appendChild(sc_); }); }; });
   $("title").textContent = TITLE0 + " — version " + curVersion; })();
