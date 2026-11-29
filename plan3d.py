@@ -2307,6 +2307,7 @@ body.split #stage{bottom:calc(50% + var(--tb) / 2 + env(safe-area-inset-bottom) 
 .mk.q{background:var(--q)}.mk.q.done{background:#5a8f4e}.mk.n{background:var(--note)}.mk.m{background:#7a4fb5;border-radius:8px}.mk.m.ok{background:#5a8f4e}
 #mdList .it{display:flex;align-items:flex-start;gap:8px}#mdList .tx{flex:1}#mdList .tx small{display:block;margin-top:2px}#mdList .st{flex:none;border:0;border-radius:12px;padding:4px 9px;font:600 11.5px system-ui;min-height:30px;cursor:pointer;color:#fff;background:#7a4fb5}
 #mdList .st.faite{background:#c58a1d}#mdList .st.validee{background:#5a8f4e}#mdList .st.question{background:var(--q)}#mdList .it.validee b{opacity:.6}
+#pjDrive{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font:600 14px system-ui;margin-bottom:8px}#pjDrive[hidden]{display:none}
 #mtFi .fi{display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}#mtFi .fi i{flex:none;width:46px;height:46px;border-radius:8px;background-size:cover;background-position:center;border:1px solid var(--line)}
 #mtFi .fi div{flex:1;min-width:0}#mtFi .fi b{display:block;font-size:13.5px}#mtFi .fi small{opacity:.7}#mtFi .fi a{flex:none;font-size:13px;color:var(--acc,#b5452c);text-decoration:none;padding:6px 4px}
 #mdList .cl{display:block;margin-top:3px;color:var(--q);font-size:12px}#mdMail{margin-top:8px;padding:8px;border:1px dashed var(--line);border-radius:10px}
@@ -2502,7 +2503,7 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
   <div class="row" style="margin-top:6px"><button id="prDel">🗑 Retirer (touchez un élément)</button><button id="prClr">Tout retirer</button></div>
   <div class="small" id="prN"></div><div class="row"><button id="prOk" class="pri">Terminé</button></div></div>
 
-<div class="sheet" id="mProj" role="dialog"><h2 style="font-size:14px;opacity:1">Projets de l'Atelier</h2><div class="row" style="margin-bottom:8px"><button id="pjHome">🏠 Accueil de l'Atelier</button></div><div id="pjList"></div>
+<div class="sheet" id="mProj" role="dialog"><h2 style="font-size:14px;opacity:1">Projets de l'Atelier</h2><div class="row" style="margin-bottom:8px"><button id="pjHome">🏠 Accueil de l'Atelier</button></div><a id="pjDrive" class="chatBtn" target="_blank" rel="noopener" hidden style="margin-bottom:8px">📁 Dossier Drive du projet (plans, photos, sauvegardes)</a><div id="pjList"></div>
   <div class="small">Un nouveau projet ? Envoie-moi ses plans dans une conversation : je l'ajoute ici.</div></div>
 
 <div class="sheet" id="mSend" role="dialog"><h2>Envoyer à Claude</h2><p id="sX"></p>
@@ -3254,6 +3255,8 @@ if (PJ && window.PROJETS) { document.body.classList.add("atelier"); if (!CLIENT)
         try { localStorage.setItem("atelier:dernier", p.id); } catch (e) {} location.hash = p.id; location.reload(); }; L.appendChild(b); });
     openSheet($("mProj")); });
   $("pjHome").onclick = () => { location.hash = "accueil"; location.reload(); };
+  const du = PJ.drive && /^https:\/\/drive\.google\.com\//.test(PJ.drive.url || "") ? PJ.drive.url : null;   // dossier Drive du projet
+  if (du) { $("pjDrive").href = du; $("pjDrive").hidden = false; }
 }
 if (CLIENT) document.body.classList.remove("atelier");
 
@@ -3663,7 +3666,7 @@ ATELIER_BOOT = """<style>
 
   async function openProject(pj){
     if (!pj.scripts || !pj.scripts.length) { msg("« " + (pj.nom || pj.id) + " » est en préparation : j'attends ses plans pour monter la maquette."); return false; }
-    window.PROJET = {id: pj.id, nom: pj.nom || pj.id};
+    window.PROJET = {id: pj.id, nom: pj.nom || pj.id, drive: pj.drive || null};
     document.title = (pj.titre || pj.nom || "Projet") + " — Atelier 3D"; document.getElementById("title").textContent = pj.titre || pj.nom || "Projet";
     try { for (const [i, a] of pj.scripts.entries()) { msg("Ouverture de « " + (pj.nom || pj.id) + " »… " + (i + 1) + "/" + pj.scripts.length);
         const r = await fetch(/[\\/.]/.test(a) ? a : "/_blob/" + a); if (!r.ok) throw new Error(a); runJS(await r.text()); } }
@@ -4569,7 +4572,12 @@ def cmd_pack(a):
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for f in files: z.write(os.path.join(base, f), f)
         z.writestr("_sauvegarde.json", json.dumps({"date": time.strftime("%Y-%m-%d %H:%M"), "fichiers": files, "config": os.path.basename(a.config)}, ensure_ascii=False, indent=1))
-    raw = buf.getvalue(); b64 = base64.b64encode(raw).decode(); n = 3_000_000
+    raw = buf.getvalue()
+    if a.zip:   # un seul zip daté, à déposer dans le dossier Drive du projet (docs/versions-sauvegarde.md)
+        os.makedirs(a.out, exist_ok=True); nom = f"sauvegarde_{time.strftime('%Y-%m-%d_%Hh%M')}.zip"; fz = os.path.join(a.out, nom)
+        open(fz, "wb").write(raw)
+        print(json.dumps({"zip": os.path.abspath(fz), "nom": nom, "sha256": hashlib.sha256(raw).hexdigest(), "zip_mo": round(len(raw) / 1e6, 2), "fichiers": len(files)}, ensure_ascii=False)); return
+    b64 = base64.b64encode(raw).decode(); n = 3_000_000
     os.makedirs(a.out, exist_ok=True); parts = []
     for i in range(0, len(b64), n):
         fn = os.path.join(a.out, f"projet_{i // n + 1:02d}.b64.txt"); open(fn, "w").write(b64[i:i + n]); parts.append(fn)
@@ -4578,11 +4586,12 @@ def cmd_pack(a):
     print(json.dumps({"parties": parts, "zip_mo": round(len(raw) / 1e6, 2), "fichiers": len(files)}, ensure_ascii=False))
 
 def cmd_unpack(a):
-    """Reconstitue le dossier du projet à partir des morceaux base64 relus (dans l'ordre)."""
+    """Reconstitue le dossier du projet : un zip (sauvegarde Drive) ou les morceaux base64 relus (dans l'ordre)."""
     import zipfile, io, base64
-    b64 = "".join(open(p_).read().strip() for p_ in a.parts)
+    if len(a.parts) == 1 and zipfile.is_zipfile(a.parts[0]): data = open(a.parts[0], "rb").read()
+    else: data = base64.b64decode("".join(open(p_).read().strip() for p_ in a.parts))
     os.makedirs(a.out, exist_ok=True)
-    with zipfile.ZipFile(io.BytesIO(base64.b64decode(b64))) as z:
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
         for m in z.namelist():
             if m.startswith("/") or ".." in m.split("/"): continue   # pas de chemin hors du dossier
             z.extract(m, a.out)
@@ -4614,7 +4623,7 @@ def main():
     p.add_argument("--atelier", action="store_true", help="page de l'Atelier 3D (appli unique) au lieu d'une visionneuse de projet")
     p.add_argument("--galerie", help="galerie.json embarquée (essai sans base) : [{file, kind: blender|krea, cam, camName, title, version, date}]")
     p.add_argument("--renders", help="renders.json : [{file, title, cam:{id, name, pos, target, lens, ar, photo}}] rendus Krea à montrer sous leur caméra")
-    p = sp.add_parser("pack"); p.add_argument("config"); p.add_argument("--out", default="sauvegarde")
+    p = sp.add_parser("pack"); p.add_argument("config"); p.add_argument("--out", default="sauvegarde"); p.add_argument("--zip", action="store_true", help="un seul zip daté (pour le Drive)")
     p = sp.add_parser("unpack"); p.add_argument("parts", nargs="+"); p.add_argument("--out", default="projet")
     p = sp.add_parser("cams"); p.add_argument("text", help="texte des commentaires (ou fichier)"); p.add_argument("--out", default="cameras_rendu.json")
     p = sp.add_parser("krea", help="demande de rendu Krea venue de la visionneuse → beauty.json, commande Blender, prompt")

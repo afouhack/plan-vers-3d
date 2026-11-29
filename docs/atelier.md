@@ -22,6 +22,7 @@ Les anciens fichiers d'une version précédente restent stockés ; supprime-les 
 - `projets/<id>/cameras/<camId>` : les caméras (même forme que dans `docs/rendus.md` §10).
 - `projets/<id>/galerie/<imgId>` : la galerie (même forme, les images téléversées sur l'Atelier).
   Un rendu Krea contrôlé porte `controle: {materiaux: […], a_verifier, verdict: conforme|reprendre|corrige, points, remarque}` (`docs/rendus.md` §8, 5 bis).
+- `projets/<id>.drive` : `{dossier, url, sauvegarde, date}`, le dossier Google Drive du projet où vivent ses sauvegardes, plans et photos (`docs/versions-sauvegarde.md`).
 - `projets/<id>/modifs/<modId>` : les modifications demandées (onglet « Modifs ») : `{n, texte, statut: afaire|faite|validee|question, note, at: [x,y,z] | plan: {sheet, x, y}, version, source: {de, date, objet}}`.
 
 Chaque message envoyé depuis l'Atelier commence par `[projet:<id> — <nom>]` : c'est ce qui dit de quel projet parlent les commentaires, caméras et demandes de rendu.

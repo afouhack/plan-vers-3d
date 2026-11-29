@@ -26,7 +26,7 @@ Tout passe par un seul script, `plan3d.py`, dans le dépôt GitHub public `afouh
 | `docs/demarrage.md` | au démarrage : lecture du plan, photos, fiche de départ, liste de matériaux du client, relevé Street View, **nord réel** |
 | `docs/config.md` | avant d'écrire ou de corriger `config.json` : formats DWG/PDF, inspection, hauteurs, toutes les clés (murs, baies, toits, abords, matériaux, textures, **fiches matériaux du fabricant**), lecture des façades, rives et angles |
 | `docs/phases.md` | avant la première phase : contrôles, planches, visionneuse, questions, traitement des commentaires, corrections fréquentes |
-| `docs/versions-sauvegarde.md` | versions A/B/C pour le client, sauvegarde après chaque phase, « reprends le projet … » |
+| `docs/versions-sauvegarde.md` | versions A/B/C pour le client, **sauvegarde et reprise par le Drive** (toute nouvelle fenêtre), « reprends le projet … » |
 | `docs/rendus.md` | livraison (FBX Lumion…), rendu Blender gratuit, **rendus Krea demandés depuis la visionneuse, contrôlés et corrigés matériau par matériau**, **calage d'une caméra sur une photo** (c'est toi qui cales, il valide la superposition), **caméras gardées et galerie des rendus** (base de la visionneuse) |
 
 ## 1. Préparer l'environnement
@@ -35,7 +35,7 @@ Tout passe par un seul script, `plan3d.py`, dans le dépôt GitHub public `afouh
 pip install --break-system-packages -q ezdxf trimesh shapely pymupdf pycollada mapbox-earcut manifold3d rtree matplotlib pillow
 pip install --break-system-packages -q bpy   # Blender en module : FBX, .blend et rendus
 ```
-Le dépôt est public : `git clone --depth 1 https://github.com/afouhack/plan-vers-3d /home/claude/plan-vers-3d` (ou `git -C /home/claude/plan-vers-3d pull` s'il est déjà là), sans `add_repo` ni demande d'accès, puis `python3 /home/claude/plan-vers-3d/plan3d.py …`. `add_repo` (owner `afouhack`, repo `plan-vers-3d`) seulement pour pousser une version validée, ou si le clone échoue. Ne réécris jamais le script de mémoire. Si `bpy` ne s'installe pas, GLB, OBJ et DAE marchent ; seuls FBX, .blend et rendus manquent : le dire.
+Le dépôt est public : `git clone --depth 1 https://github.com/afouhack/plan-vers-3d /home/claude/plan-vers-3d` (ou `git -C /home/claude/plan-vers-3d pull` s'il est déjà là), sans `add_repo` ni demande d'accès, puis `python3 /home/claude/plan-vers-3d/plan3d.py …`. `add_repo` (owner `afouhack`, repo `plan-vers-3d`) seulement pour pousser une version validée, ou si le clone échoue. Ne réécris jamais le script de mémoire. **Le projet** : s'il n'est pas déjà dans ton espace de travail (fenêtre ouverte par un message de l'Atelier, « reprends le projet … »), restaure-le depuis son dossier **Google Drive** (`docs/versions-sauvegarde.md`) avant toute chose, sans le demander à l'utilisateur ; sauvegarde-le au même endroit à la fin de chaque phase validée. Si `bpy` ne s'installe pas, GLB, OBJ et DAE marchent ; seuls FBX, .blend et rendus manquent : le dire.
 
 ## 2. Déroulé
 
