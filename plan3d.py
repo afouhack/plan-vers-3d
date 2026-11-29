@@ -2368,7 +2368,7 @@ a.chatBtn{display:flex;align-items:center;justify-content:center;min-height:44px
 #intro .row{display:flex;gap:8px}#intro button{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit;font:600 14px system-ui}#intro button.pri{background:var(--note);border-color:var(--note);color:#fff}
 #gal{position:fixed;left:0;right:0;top:0;bottom:calc(var(--tb) + env(safe-area-inset-bottom));z-index:8;background:var(--bg,light-dark(#f4f5f6,#14171b));display:flex;flex-direction:column}
 #gal header{display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 10px 8px;border-bottom:1px solid var(--line);background:var(--bar)}
-#gal header b{font-size:15px;white-space:nowrap}#gal header .chips{flex:1;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+#gal header b{font-size:15px;white-space:nowrap}#gal header .chips{flex:1;display:flex;gap:6px;min-width:0}#gal header .chips button{flex:1 1 0;min-width:0;padding:0 6px;white-space:nowrap;position:relative}#gal header #demN:not(:empty){position:absolute;top:-6px;right:-2px;margin:0;min-width:18px;height:18px;line-height:18px;padding:0 5px;border-radius:9px;box-sizing:border-box}#galX{flex:none}@media(max-width:560px){#gal header>b{display:none}#gal header .chips{gap:4px}#gal header .chips button{font-size:12.5px}}
 #gal button{font:600 13px system-ui;min-height:40px;padding:0 12px;border-radius:20px;border:1px solid var(--line);background:light-dark(#fff,#20262d);color:var(--ink);flex:none;cursor:pointer}
 #gal button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 #galBody{flex:1;overflow-y:auto;padding:10px 10px calc(20px + env(safe-area-inset-bottom))}
