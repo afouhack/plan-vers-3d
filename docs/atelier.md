@@ -18,7 +18,10 @@ Les anciens fichiers d'une version précédente restent stockés ; supprime-les 
 
 ## Données d'un projet
 
-- `projets/<id>` : `nom, titre, phase, date, scripts` (ids des fichiers dans l'ordre de chargement), `fichiers`.
+- `projets/<id>` : `nom, titre, phase, date, scripts` (ids des fichiers dans l'ordre de chargement), `fichiers`, `discussion`.
+  - `fichiers` : nom de fichier → id d'asset (ou chemin servi `projets/<id>/…`). La page l'expose en `window.ATELIER_FICHIERS` ; une version dont `variants.js` donne `"file": "model_D.js"` est chargée par cette table, donc republier un modèle ne demande que de changer son id ici.
+  - `discussion` : adresse `https://claude.ai/…` de la discussion du projet. Elle donne le bouton 💬 sur la carte de l'accueil, « Ouvrir la discussion du projet » dans les notes, et après un envoi l'écran « Envoyé. Ouvrez la discussion et écrivez « vas-y » ». Écris-la à la création du projet (adresse de la conversation en cours), sinon ces boutons restent cachés.
+  - **Mise à jour en direct** : la page ouverte écoute `projets/<id>` ; quand `date`, `scripts` ou `phase` change (nouvelle publication), elle affiche « 🔄 Nouvelle version — <phase> · Afficher » et recharge au retour sur l'onglet si aucune fenêtre n'est ouverte. L'accueil se recharge seul quand la liste des projets change. Il suffit donc de mettre `date` à jour à chaque publication.
 - `projets/<id>/cameras/<camId>` : les caméras (même forme que dans `docs/rendus.md` §10).
 - `projets/<id>/galerie/<imgId>` : la galerie (même forme, les images téléversées sur l'Atelier).
   Un rendu Krea contrôlé porte `controle: {materiaux: […], a_verifier, verdict: conforme|reprendre|corrige, points, remarque}` (`docs/rendus.md` §8, 5 bis).
@@ -51,9 +54,11 @@ Messages que tu peux recevoir (toujours précédés de `[projet:<id> — <nom>]`
 
 Capacités de l'Atelier : `{"comments": {"customAnchors": true}, "db": {"rules": [{"path": "projets", "read": "view", "write": "admin"}]}, "user": {}, "assets": {}, "dictation": {}, "downloads": true}`.
 
-## Nouveau projet créé depuis l'accueil
+## Nouveau projet
 
-L'utilisateur remplit nom, client, adresse, situation (existant / terrain nu), remarque, et dépose ses photos (dossier ou fichiers). L'appli crée `projets/<id>` (`phase: "plans à recevoir"`, `scripts: []`, `client`, `adresse`, `situation`, `remarque`, `plans_annonces`), range les photos réduites dans `projets/<id>/galerie/photo-n` (`kind: "photo"`) et m'envoie : `[projet:<id> — <nom>] Nouveau projet créé depuis l'Atelier : … ; plans annoncés : …`.
+**Tout part maintenant de la discussion** : la carte « ＋ Nouveau projet » de l'accueil explique d'ouvrir une discussion dans le Projet « Atelier 3D », d'y joindre plans et photos et d'écrire « nouveau projet » avec le nom et l'adresse. C'est toi qui crées la carte : `projets/<id>` (`nom, titre, phase: "plans reçus", date, client, adresse, scripts: [], discussion: <adresse de cette conversation>`), le dossier Drive (`docs/versions-sauvegarde.md`), les photos dans `projets/<id>/galerie/photo-n`. La carte apparaît seule sur l'accueil (mise à jour en direct).
+
+Ancien formulaire (code encore présent dans la page, plus affiché) : l'utilisateur remplissait nom, client, adresse, situation (existant / terrain nu), remarque, et dépose ses photos (dossier ou fichiers). L'appli crée `projets/<id>` (`phase: "plans à recevoir"`, `scripts: []`, `client`, `adresse`, `situation`, `remarque`, `plans_annonces`), range les photos réduites dans `projets/<id>/galerie/photo-n` (`kind: "photo"`) et m'envoie : `[projet:<id> — <nom>] Nouveau projet créé depuis l'Atelier : … ; plans annoncés : …`.
 
 **Les plans ne passent pas par l'appli** : mon espace de travail ne peut pas télécharger les fichiers de l'artifact, et `read_asset` met le contenu dans la conversation (inutilisable pour un DXF). L'appli lui demande donc de les joindre dans la conversation (📎). À réception :
 1. Regarde les photos (`read_asset`, ≤ 1 Mo chacune) pour les matériaux et l'environnement ; pour un calage ou une incrustation, il faudra l'original en pièce jointe.
