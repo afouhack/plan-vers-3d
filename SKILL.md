@@ -24,10 +24,10 @@ Tout passe par un seul script, `plan3d.py`, dans le dépôt GitHub public `afouh
 |---|---|
 | `docs/atelier.md` | **avant toute publication de maquette** : tous les projets vivent dans une seule appli, l'Atelier 3D (accueil, nouveau projet, caméras, galerie, demandes suivies, essai de matériaux, planches, annotations, mode client, modifications reçues par mail) |
 | `docs/demarrage.md` | au démarrage : lecture du plan, photos, fiche de départ, liste de matériaux du client, relevé Street View, **nord réel** |
-| `docs/config.md` | avant d'écrire ou de corriger `config.json` : formats DWG/PDF, inspection, hauteurs, toutes les clés (murs, baies, toits, abords, matériaux, textures), lecture des façades, rives et angles |
+| `docs/config.md` | avant d'écrire ou de corriger `config.json` : formats DWG/PDF, inspection, hauteurs, toutes les clés (murs, baies, toits, abords, matériaux, textures, **fiches matériaux du fabricant**), lecture des façades, rives et angles |
 | `docs/phases.md` | avant la première phase : contrôles, planches, visionneuse, questions, traitement des commentaires, corrections fréquentes |
 | `docs/versions-sauvegarde.md` | versions A/B/C pour le client, sauvegarde après chaque phase, « reprends le projet … » |
-| `docs/rendus.md` | livraison (FBX Lumion…), rendu Blender gratuit, **rendus Krea demandés depuis la visionneuse**, **calage d'une caméra sur une photo** (c'est toi qui cales, il valide la superposition), **caméras gardées et galerie des rendus** (base de la visionneuse) |
+| `docs/rendus.md` | livraison (FBX Lumion…), rendu Blender gratuit, **rendus Krea demandés depuis la visionneuse, contrôlés et corrigés matériau par matériau**, **calage d'une caméra sur une photo** (c'est toi qui cales, il valide la superposition), **caméras gardées et galerie des rendus** (base de la visionneuse) |
 
 ## 1. Préparer l'environnement
 
@@ -61,6 +61,7 @@ Les commentaires de l'utilisateur arrivent comme commentaires sur l'artifact (re
 - `C1. [cam:…|28mm]` : une caméra de rendu (`plan3d.py cams`). Les caméras sont aussi gardées dans la base de la visionneuse : `db_list cameras` (`docs/rendus.md` §10) ;
 - `K. [krea:cam:…] type=…; mode=…; ambiance=…; soleil=…; version=…` : **une demande de rendu** (Krea, ou Blender seul ; une ligne par caméra × version pour un rendu en lot), à traiter tout de suite selon `docs/rendus.md` §8 (`scene=` : repères de mise en scène). Chaque image produite va dans la galerie (§10).
 - `Nouveau projet créé depuis l'Atelier`, `Nouvelle version X depuis l'essai de matériaux` (lignes `M.`), `Planche PDF` (lignes `P.`), `Annotation d'un rendu` : voir `docs/atelier.md`. Mets à jour l'état de chaque demande dans `projets/<id>/demandes` (en cours, faite).
+- `Contrôle d'un rendu Krea : à reprendre` + `V. galerie=…; points=…; remarque=…` : l'utilisateur refuse des matériaux d'un rendu Krea ; corrige selon `docs/rendus.md` §8 (5 ter).
 - `Mail de modifications à intégrer` + `MAIL. gmail=…` et/ou `MAIL. texte :` : **un mail de modifications** (client, bureau d'études). Découpe-le en modifications suivies dans l'onglet « Modifs » de l'Atelier, selon `docs/atelier.md` (« Mail de modifications »).
 
 ## Limites actuelles

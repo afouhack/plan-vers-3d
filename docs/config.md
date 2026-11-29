@@ -167,3 +167,21 @@ Une photo de brique, de tuile ou d'enduit, ou une texture exportée d'une biblio
               "Toiture": {"texture_file": "textures/tuiles.jpg", "texture_size": [1.0, 1.2]}}
 ```
 `texture_size` = la taille réelle couverte par l'image, en m (largeur, hauteur). Demande-la si elle n'est pas évidente : une photo de 4 briques en largeur sur 8 rangs fait environ 0,90 × 0,60 m. L'image doit être prise de face et répétable sans raccord visible ; sinon, propose une texture générée. Les textures sont incluses dans le FBX et le GLB.
+
+## Fiches matériaux
+
+Pour chaque matériau du client, la fiche va dans son entrée de `materials` (à côté de `texture_file`, `color`…) :
+```json
+"materials": {
+  "Brique_annexe": {"fabricant": "Vandersanden", "reference": "Praag Impression", "url": "https://www.vandersanden.com/fr-be/products-and-solutions/praag-impression",
+                    "teinte": "dark aubergine-brown facing brick, fairly uniform, dark recessed joints", "role": "annex facade brick",
+                    "echantillon": "textures/praag_fabricant.png", "texture_file": "textures/praag_fabricant.png", "texture_size": [0.90, 0.60]},
+  "Menuiseries":   {"ral": "7039", "teinte": "smooth matt quartz grey aluminium frames", "role": "window and door frames"}
+}
+```
+- `echantillon` : l'image du produit (capture du site du fabricant ou photo d'un échantillon), prise de face, sans bord. Sa couleur médiane sert de référence (`rgb` pour la fixer à la main) ; elle est jointe à Krea (3 au plus, `"krea_ref": false` pour l'exclure) et affichée dans l'Atelier, panneau Matériaux, avec le lien du fabricant.
+- `teinte` : la couleur et l'aspect **décrits en anglais**, d'après l'échantillon. C'est ce que lit Krea, qui ne connaît pas les noms commerciaux.
+- `ral` : pour les menuiseries ; la couleur de référence est celle du RAL.
+- Demande à l'utilisateur l'image et la référence exacte de chaque matériau ; un lien seul ne suffit pas (les images du site ne se téléchargent pas toujours d'ici). Sites dont l'URL ne porte pas la référence : note la correspondance (Etex : `look_0112` = Natura N251, `look_1353912` = N475).
+- Une version qui change de parement redonne la fiche dans `variants.<X>.materials.<nom>`.
+

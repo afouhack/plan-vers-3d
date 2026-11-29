@@ -2200,6 +2200,36 @@ def beauty_render(objs, a):
         cam_d.shift_y = v.get("shift_y", (t_top + t_bot) / 2 * cam_d.lens / 36)
         sc.render.filepath = f"{root}_{v['name']}{ext}"
         bpy.ops.render.render(write_still=True)
+    if B.get("masks"): _beauty_masks(sc, views, root, mn, mx, cam, cam_d)
+
+def _beauty_masks(sc, views, root, mn, mx, cam, cam_d):
+    """Même caméra, chaque matériau en aplat d'une couleur unique (sans ombre ni anticrénelage) : <base>_masks.png + _masks.json.
+    Sert au contrôle et à la correction des rendus Krea (krea-check / krea-fix)."""
+    import bpy, colorsys
+    mats = sorted({m.name for o in bpy.data.objects if o.type == "MESH" for m in o.data.materials if m and not m.name.startswith("Repere_")})
+    pal = {}
+    for i, n in enumerate(mats):
+        r, g, b = colorsys.hsv_to_rgb((i * 0.61803) % 1, 0.55 + 0.45 * ((i // 7) % 2), 0.95 - 0.35 * ((i // 3) % 2))
+        pal[n] = [int(round(r * 255)), int(round(g * 255)), int(round(b * 255))]
+    for m in bpy.data.materials:   # aplat émissif : Cycles à 1 échantillon, sans filtre, rapide et sans dépendre d'OpenGL
+        c = pal.get(m.name, [0, 0, 0]); m.use_nodes = True; nt = m.node_tree
+        for n in list(nt.nodes): nt.nodes.remove(n)
+        em = nt.nodes.new("ShaderNodeEmission"); em.inputs["Color"].default_value = (*[((x / 255 + 0.055) / 1.055) ** 2.4 if x / 255 > 0.04045 else x / 255 / 12.92 for x in c], 1)
+        em.inputs["Strength"].default_value = 1.0; out = nt.nodes.new("ShaderNodeOutputMaterial"); nt.links.new(em.outputs[0], out.inputs[0])
+    for o in bpy.data.objects:   # ombre au sol : cachée (hors masque)
+        if o.type == "MESH" and getattr(o, "is_shadow_catcher", False): o.hide_render = True
+    sc.render.engine = "CYCLES"; sc.cycles.samples = 1; sc.cycles.use_denoising = False; sc.cycles.use_adaptive_sampling = False
+    sc.cycles.max_bounces = 0; sc.cycles.pixel_filter_type = "BOX"; sc.cycles.filter_width = 0.01
+    sc.render.film_transparent = False; sc.render.dither_intensity = 0
+    sc.view_settings.view_transform = "Standard"; sc.view_settings.look = "None"; sc.view_settings.exposure = 0; sc.view_settings.gamma = 1
+    if sc.world:
+        sc.world.use_nodes = True
+        for n in sc.world.node_tree.nodes:
+            if n.type == "BACKGROUND": n.inputs["Strength"].default_value = 0.0
+    sc.render.image_settings.file_format = "PNG"; sc.render.image_settings.color_mode = "RGB"
+    for v in views:   # la caméra du dernier rendu est encore en place quand il n'y a qu'une vue (cas des demandes Krea)
+        sc.render.filepath = f"{root}_{v['name']}_masks.png"; bpy.ops.render.render(write_still=True)
+        json.dump({"materials": pal}, open(f"{root}_{v['name']}_masks.json", "w"), ensure_ascii=False, indent=1)
 
 # ----------------------------------------------------------------- visionneuse 3D (page artifact)
 VIEWER_HTML = r"""<!DOCTYPE html>
@@ -2277,6 +2307,8 @@ body.split #stage{bottom:calc(50% + var(--tb) / 2 + env(safe-area-inset-bottom) 
 .mk.q{background:var(--q)}.mk.q.done{background:#5a8f4e}.mk.n{background:var(--note)}.mk.m{background:#7a4fb5;border-radius:8px}.mk.m.ok{background:#5a8f4e}
 #mdList .it{display:flex;align-items:flex-start;gap:8px}#mdList .tx{flex:1}#mdList .tx small{display:block;margin-top:2px}#mdList .st{flex:none;border:0;border-radius:12px;padding:4px 9px;font:600 11.5px system-ui;min-height:30px;cursor:pointer;color:#fff;background:#7a4fb5}
 #mdList .st.faite{background:#c58a1d}#mdList .st.validee{background:#5a8f4e}#mdList .st.question{background:var(--q)}#mdList .it.validee b{opacity:.6}
+#mtFi .fi{display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}#mtFi .fi i{flex:none;width:46px;height:46px;border-radius:8px;background-size:cover;background-position:center;border:1px solid var(--line)}
+#mtFi .fi div{flex:1;min-width:0}#mtFi .fi b{display:block;font-size:13.5px}#mtFi .fi small{opacity:.7}#mtFi .fi a{flex:none;font-size:13px;color:var(--acc,#b5452c);text-decoration:none;padding:6px 4px}
 #mdList .cl{display:block;margin-top:3px;color:var(--q);font-size:12px}#mdMail{margin-top:8px;padding:8px;border:1px dashed var(--line);border-radius:10px}
 body.client #bMod{display:none!important}
 #compass{position:fixed;z-index:5;top:calc(8px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border-radius:50%;background:var(--bar);border:1px solid var(--line);padding:0;cursor:pointer;color:var(--ink)}
@@ -2333,7 +2365,11 @@ body.client #fabNote,body.split #fabNote{display:none}body.galon #fabNote,body.g
 #annC{position:absolute;touch-action:none;cursor:crosshair}#annBar{padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#111;color:#eee}
 #annBar .row{display:flex;gap:6px;margin-top:4px}#annBar button{flex:1;min-height:42px;border-radius:10px;border:1px solid #444;background:#222;color:#eee;font:600 14px system-ui}#annBar button.on{outline:2px solid #fff}
 #lb.ann #lbBar{display:none}
-#lbBar{padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#111;color:#eee}#lbInfo{font-size:13px;margin-bottom:6px}
+#lbBar{padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#111;color:#eee;max-height:52vh;overflow:auto}
+#lbCtl{border:1px solid #333;border-radius:10px;padding:6px 8px;margin-bottom:6px}#lbCtlH{font:600 13px system-ui;margin-bottom:4px}#lbCtlH .v{font-weight:400;opacity:.8}
+#lbCtlL .r{display:flex;align-items:center;gap:8px;padding:5px 2px;border-radius:8px;cursor:pointer;font-size:13px}#lbCtlL .r.sel{background:#3a2a10;outline:1px solid #c58a1d}
+#lbCtlL .r i{flex:none;width:18px;height:18px;border-radius:4px;border:1px solid #555}#lbCtlL .r span{flex:1;min-width:0}#lbCtlL .r em{font-style:normal;opacity:.7;font-size:12px}
+#lbCtlV{color:#bbb;margin:4px 0}#lbCtlN{flex:1;min-height:40px;border-radius:10px;border:1px solid #444;background:#1b1b1b;color:#eee;padding:0 10px;font:14px system-ui}#lbInfo{font-size:13px;margin-bottom:6px}
 #lbBar .row{display:flex;gap:6px;align-items:center;margin-top:4px}#lbBar .row input{flex:1}#lbBar .row span{font-size:12px}
 #lbBar button{flex:1;min-height:42px;border-radius:10px;border:1px solid #444;background:#222;color:#eee;font:600 13px system-ui}#lbBar button.on{background:var(--acc);border-color:var(--acc)}
 #calMk .pm{position:absolute;transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;border:2px solid #fff;font:700 11px/18px system-ui;color:#fff;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.5)}
@@ -2443,7 +2479,8 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
     <input id="mdG" placeholder="Expéditeur ou objet (ex. : Dupont, modifs façade)" style="width:100%;box-sizing:border-box;min-height:40px;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:transparent;color:inherit;font:inherit">
     <div class="row" style="position:sticky;bottom:-10px;background:var(--bar);padding:6px 0 2px;margin-top:8px"><button id="mdSend" class="pri">Envoyer à Claude</button><button id="mdCancel">Annuler</button></div></div></div>
 
-<div class="sheet" id="mMat" role="dialog"><h2 style="font-size:14px;opacity:1" id="mtT">Essai de matériaux</h2>
+<div class="sheet" id="mMat" role="dialog"><div id="mtFiBox" hidden><h2 style="font-size:14px;opacity:1">Matériaux de la version</h2><div id="mtFi"></div></div>
+  <h2 style="font-size:14px;opacity:1" id="mtT">Essai de matériaux</h2>
   <div class="small" id="mtHelp">Touchez un mur, un châssis, le toit… sur la maquette pour changer sa teinte.</div>
   <div id="mtPick" hidden><div class="small" id="mtCur"></div><h2 style="margin-top:6px" id="mtPalH">Palette du projet</h2><div class="sw" id="mtPal"></div>
     <h2 style="margin-top:8px" id="mtStdH">Teintes courantes</h2><div class="sw" id="mtStd"></div>
@@ -2498,6 +2535,9 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
     <div class="row"><input id="annNote" placeholder="Remarque pour Claude (ex. un arbre ici, enlever la voiture)" style="flex:1;min-height:42px;border-radius:10px;border:1px solid #444;background:#1b1b1b;color:#eee;padding:0 10px;font:15px system-ui"></div>
     <div class="row"><button id="annSend" style="background:var(--note);border-color:var(--note)">Envoyer à Claude</button><button id="annX">Annuler</button></div></div>
   <div id="lbBar"><div id="lbInfo"></div>
+    <div id="lbCtl" hidden><div id="lbCtlH"></div><div id="lbCtlL"></div><div id="lbCtlV" class="small"></div>
+      <div class="row"><input id="lbCtlN" placeholder="Remarque (facultatif) : ex. la porte doit être pleine"></div>
+      <div class="row"><button id="lbOk">✅ Conforme</button><button id="lbRe">↻ À reprendre</button></div></div>
     <div class="row" id="lbCmpRow" hidden><span id="lbCmpL">Blender</span><input type="range" id="lbR" min="0" max="100" value="50" aria-label="Comparer"><span id="lbCmpR">Krea</span></div>
     <div class="row"><button id="lbPrev" aria-label="Précédente">◀</button><button id="lbCmpB">Comparer</button><button id="lbCam">Voir en 3D</button><button id="lbNext" aria-label="Suivante">▶</button><button id="lbX" aria-label="Fermer">✕</button></div>
     <div class="row"><button id="lbDl">⬇ Télécharger</button><button id="lbAnn">✏️ Annoter</button><button id="lbSel">☐ Planche</button></div></div></div>
@@ -2735,7 +2775,7 @@ loadModel(window.MODEL_B64);
   const box_ = $("verBox"); box_.hidden = false; const grid = $("verGrid");
   V.forEach(v => { const b_ = document.createElement("button"); b_.textContent = "Version " + v.name; b_.dataset.ver = v.name; if (v.name === curVersion) b_.classList.add("on"); grid.appendChild(b_);
     b_.onclick = () => { if (v.name === curVersion) return; grid.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b_));
-      curVersion = v.name; $("title").textContent = TITLE0 + " — version " + v.name;
+      curVersion = v.name; $("title").textContent = TITLE0 + " — version " + v.name; if (typeof fichesSync === "function") fichesSync();
       if (!v.file) { loadModel(window.MODEL_B64); return; }
       if (window.MODEL_B64_V && window.MODEL_B64_V[v.name]) { loadModel(window.MODEL_B64_V[v.name]); return; }
       toast("Chargement de la version " + v.name + "…");
@@ -3074,7 +3114,31 @@ function lbShow(){ const g = lbList[lbI]; if (!g) return; const p = lbPair(g);
   $("lbCmpB").hidden = !p; if (!p) lbCmpOn = false; $("lbCmpB").classList.toggle("on", lbCmpOn); $("lbCmp").hidden = $("lbLine").hidden = $("lbCmpRow").hidden = !lbCmpOn;
   if (lbCmpOn) { const ver = p.kind === g.kind, a_ = ver ? ((g.version || "A") < (p.version || "A") ? g : p) : (g.kind === "blender" ? g : p), b_ = a_ === g ? p : g;
     $("lbA").src = galSrc(a_); $("lbB").src = galSrc(b_); $("lbCmpL").textContent = ver ? "Version " + (a_.version || "A") : "Blender"; $("lbCmpR").textContent = ver ? "Version " + (b_.version || "A") : "Krea"; lbCut(); }
-  $("lbCam").hidden = !cams.some(x => x.id === g.cam); $("lbPrev").disabled = lbI === 0; $("lbNext").disabled = lbI >= lbList.length - 1; }
+  ctlShow(g); $("lbCam").hidden = !cams.some(x => x.id === g.cam); $("lbPrev").disabled = lbI === 0; $("lbNext").disabled = lbI >= lbList.length - 1; }
+// contrôle des matériaux d'un rendu Krea (écrit par Claude après krea-check) : l'utilisateur valide ou demande une reprise
+let ctlSel = new Set();
+function ctlShow(g){ const C = g && g.controle, box_ = $("lbCtl"); box_.hidden = !C || !C.materiaux; if (box_.hidden) return;
+  const ic = {ok: "✅", attention: "⚠️", faux: "❌"}, V = {conforme: "✅ validé", reprendre: "↻ reprise demandée", corrige: "🛠 corrigé, à revoir"};
+  $("lbCtlH").innerHTML = ""; $("lbCtlH").append("Contrôle des matériaux "); if (C.verdict) { const v = document.createElement("span"); v.className = "v"; v.textContent = "· " + (V[C.verdict] || C.verdict); $("lbCtlH").appendChild(v); }
+  ctlSel = new Set(C.verdict ? (C.points || []) : C.materiaux.filter(r => r.etat !== "ok").map(r => r.materiau));
+  const L = $("lbCtlL"); L.innerHTML = "";
+  C.materiaux.forEach(r => { const d = document.createElement("div"), sw = document.createElement("i"), sp = document.createElement("span"), em = document.createElement("em");
+    d.className = "r" + (ctlSel.has(r.materiau) ? " sel" : ""); sw.style.background = "rgb(" + (r.mesure || [128, 128, 128]).join(",") + ")"; sw.title = "mesuré";
+    sp.textContent = (ic[r.etat] || "") + " " + (r.nom && r.nom !== r.materiau ? r.nom : r.materiau.replace(/_/g, " ")); em.textContent = r.reference === "base Blender" ? "comme la base" : "fiche";
+    d.append(sw, sp, em); d.setAttribute("role", "button"); d.setAttribute("aria-pressed", ctlSel.has(r.materiau));
+    d.onclick = () => { ctlSel.has(r.materiau) ? ctlSel.delete(r.materiau) : ctlSel.add(r.materiau); d.classList.toggle("sel"); d.setAttribute("aria-pressed", ctlSel.has(r.materiau)); };
+    L.appendChild(d); });
+  $("lbCtlV").textContent = C.a_verifier ? "Vérifié à l'œil : " + C.a_verifier : "Touchez un matériau pour le marquer à reprendre."; $("lbCtlN").value = ""; }
+async function ctlSend(verdict){ const g = lbList[lbI]; if (!g || !g.controle) return; const pts = [...ctlSel], note = $("lbCtlN").value.trim();
+  if (verdict === "reprendre" && !pts.length && !note) { toast("Touchez le ou les matériaux à reprendre, ou écrivez une remarque."); return; }
+  const C = Object.assign({}, g.controle, {verdict, points: verdict === "reprendre" ? pts : [], remarque: note || null, date_verdict: new Date().toISOString().slice(0, 16)}); g.controle = C;
+  if (DB && g.id) { try { await DB.collection(COLP + "galerie").doc(g.id).update({controle: C}); } catch (e) {} }
+  if (verdict === "reprendre") {
+    if (!CM || !CM.sendToClaude) { toast("L'envoi n'est pas disponible ici : ouvrez la page sur claude.ai."); return; }
+    try { await CM.sendToClaude({anchor: await CM.anchorFor($("title")), text: ctxT("Contrôle d'un rendu Krea : à reprendre\nV. galerie=" + g.id + "; cam=" + (g.cam || "") + (g.version ? "; version=" + g.version : "") + "; points=" + pts.join(",") + (note ? "; remarque=" + note.replace(/;/g, ",") : ""))});
+      demAdd({resume: "Reprise d'un rendu Krea · " + (pts.join(", ") || "remarque"), type: "krea", cams: g.cam ? [g.cam] : []}); toast("Demande de reprise envoyée."); } catch (e) { toast("Envoi impossible : " + (e && e.message || e)); return; } }
+  else toast("Rendu validé."); ctlShow(g); }
+$("lbOk").onclick = () => ctlSend("conforme"); $("lbRe").onclick = () => ctlSend("reprendre");
 function lbCut(){ const v = +$("lbR").value; $("lbCmp").style.clipPath = "inset(0 0 0 " + v + "%)"; $("lbLine").style.left = v + "%"; }
 function lbOpen(list, i){ lbList = list; lbI = Math.max(0, i); lbCmpOn = false; $("lb").hidden = false; lbShow(); }
 $("lbR").oninput = lbCut; $("lbX").onclick = () => { $("lb").hidden = true; };
@@ -3226,7 +3290,15 @@ $("mtAll").onclick = () => { Object.keys(MAT.ch).forEach(n => matSet(n, null)); 
 $("mtCmp").onpointerdown = () => { MAT.cmp = true; Object.keys(MAT.ch).forEach(n => matApply(n, null)); };
 const mtBack = () => { if (!MAT.cmp) return; MAT.cmp = false; Object.keys(MAT.ch).forEach(n => matApply(n, MAT.ch[n].hex)); };
 $("mtCmp").onpointerup = mtBack; $("mtCmp").onpointerleave = mtBack; $("mtCmp").onclick = e => e.preventDefault();
-function matOpen(){ MAT.on = true; closeSheets(); matList(); openSheet($("mMat")); toast("Touchez l'élément à changer sur la maquette."); }
+function fichesSync(){ const FI = window.FICHES || null, box_ = $("mtFiBox"); if (!box_) return;
+  const key = String(curVersion || "").split("—")[0].trim(), L = FI && (FI[key] || FI[curVersion] || (Object.keys(FI).length === 1 ? Object.values(FI)[0] : null));
+  box_.hidden = !L; if (!L) return; const el = $("mtFi"); el.innerHTML = "";
+  L.forEach(f => { const r = document.createElement("div"), i = document.createElement("i"), t = document.createElement("div"), b = document.createElement("b"), sm = document.createElement("small");
+    r.className = "fi"; if (f.img) i.style.backgroundImage = "url(" + f.img + ")"; else if (f.hex) i.style.background = f.hex;
+    b.textContent = f.nom; sm.textContent = [f.role, f.mat.replace(/_/g, " "), f.ral && !/RAL/.test(f.nom) ? "RAL " + f.ral : null].filter(Boolean).join(" · "); t.append(b, sm); r.append(i, t);
+    if (f.url) { const a_ = document.createElement("a"); a_.href = f.url; a_.target = "_blank"; a_.rel = "noopener"; a_.textContent = "Fabricant ↗"; r.appendChild(a_); }
+    el.appendChild(r); }); }
+function matOpen(){ MAT.on = true; closeSheets(); matList(); fichesSync(); openSheet($("mMat")); toast("Touchez l'élément à changer sur la maquette."); }
 $("tMat").onclick = matOpen; $("mtClose").onclick = () => { MAT.on = false; closeSheets(); if (Object.keys(MAT.ch).length) toast("L'essai reste affiché. Vues → Essayer des matériaux pour y revenir."); };
 renderer.domElement.addEventListener("pointerup", e => { if (!MAT.on || ptMode || !$("mMat").classList.contains("open")) return; if (!downC0 || Math.hypot(e.clientX - downC0.x, e.clientY - downC0.y) > 8) return;
   const h = pick(e); if (!h || !h.object.userData.mat) return; e.stopImmediatePropagation(); matSelect(h.object.userData.mat.replace(/_var\d+$/, "")); }, true);
@@ -3778,6 +3850,21 @@ def cmd_viewer(a):
             for p_ in pal:
                 if p_.get("ral") and not p_.get("hex") and str(p_["ral"]) in RAL: p_["hex"] = "#%02x%02x%02x" % RAL[str(p_["ral"])]
             ex["PALETTE"] = pal
+        # fiches matériaux (fabricant, lien, teinte, échantillon) par version, pour le panneau Matériaux
+        cfg_ = json.load(open(a.config)); cdir = os.path.dirname(os.path.abspath(a.config)); FI = {}
+        for vk in [a.base_name] + [x.split("=", 1)[0] for x in (a.variant or [])]:
+            vc = cfg_ if vk == a.base_name else _krea_cfg(cfg_, vk); lst = []
+            for n, f in _fiches(vc, cdir).items():
+                if not (f.get("fabricant") or f.get("reference") or f.get("ral") or f.get("echantillon")): continue
+                e = {"mat": n, "nom": " ".join(x for x in (f.get("fabricant"), f.get("reference")) if x) or (f"RAL {f['ral']}" if f.get("ral") else n),
+                     **{k: f[k] for k in ("url", "ral", "role") if f.get(k)}, **({"hex": "#%02x%02x%02x" % tuple(int(x) for x in f["rgb"])} if f.get("rgb") else {})}
+                if f.get("echantillon"):
+                    from PIL import Image as _Im; import io as _io, base64 as _b64
+                    im_ = _Im.open(f["echantillon"]).convert("RGB"); im_.thumbnail((180, 180)); bf = _io.BytesIO(); im_.save(bf, "JPEG", quality=80)
+                    e["img"] = "data:image/jpeg;base64," + _b64.b64encode(bf.getvalue()).decode()
+                lst.append(e)
+            if lst: FI[vk] = lst
+        if FI: ex["FICHES"] = FI
     if getattr(a, "cameras", None) and os.path.exists(a.cameras):
         cs = json.load(open(a.cameras)); cs = cs.get("cameras", cs) if isinstance(cs, dict) else cs
         ex["CAMERAS"] = [{"id": c.get("id") or "s" + str(i + 1), "name": c.get("note") or c.get("name") or f"Vue {i + 1}", "pos": c["pos"], "target": c["target"],
@@ -3851,11 +3938,32 @@ def parse_krea(text):
                     "scene": [dict(zip(("t", "x", "y", "r"), [it.split(":")[0]] + [float(v) for v in it.split(":")[1].split(",")])) for it in kv.get("scene", "").split("|") if ":" in it]})
     return out
 
-def krea_prompt(req, cfg):
+def krea_materials(cfg, refs=None):
+    """Phrase des matériaux pour Krea : la teinte décrite (Krea ne connaît pas les références commerciales) et la couleur,
+    plus le rôle des images d'échantillon jointes (image 2, 3…)."""
+    import numpy as np
+    fs = _fiches(cfg, cfg.get("_dir", "."))
+    parts = []
+    for n, f in fs.items():
+        if not (f.get("teinte") or f.get("ral")): continue
+        what = f.get("role") or n.replace("_", " ").lower()
+        col = f" (RAL {f['ral']})" if f.get("ral") else ""
+        rgb = f" — colour close to RGB {tuple(int(x) for x in np.clip(np.array(f['rgb']) * (1 if f.get('ral') else KREA_SUN), 0, 255))} in sunlight" if f.get("rgb") and not f.get("approx") else ""
+        parts.append(f"{what}: {f.get('teinte') or 'smooth matt aluminium'}{col}{rgb}")
+    if not parts: return ""
+    txt = " Materials, match these colours exactly: " + "; ".join(parts) + "."
+    if refs: txt += " " + " ".join(f"Image {i + 2} is the manufacturer sample of the {r['role']}: match its colour, texture and joints." for i, r in enumerate(refs))
+    return txt
+
+def krea_prompt(req, cfg, refs=None):
+    """Prompt strict (leçons Marchisello) : garder cadrage et géométrie à l'identique, rien ajouter ni enlever, décrire les éléments
+    de gauche à droite (krea.elements, par caméra si besoin), les matériaux par leur teinte et non par leur nom commercial."""
     k = cfg.get("krea", {})
-    desc = k.get("description") or "the materials and colours shown in the source image"
-    keep = ("Keep EXACTLY the building geometry, camera position, framing and perspective, the roof shape, and every window and door "
-            "(position, size, glazing divisions, frame colour). Do not add, remove, move or resize any opening, do not change the materials.")
+    el = k.get("elements")
+    if isinstance(el, dict): el = el.get(req.get("id")) or el.get(req.get("name")) or el.get("*")
+    desc = el or k.get("description") or "the materials and colours shown in the source image"
+    strict = ("STRICT: keep the identical camera, framing and composition (no crop, zoom or shift); keep every element exactly where it is with the same shape and size. "
+              "Do NOT add, remove, move, resize or redesign anything: same openings, glazing divisions, doors, roofs, chimneys, walls and fences.")
     amb = KREA_AMB.get(req["ambiance"], KREA_AMB["soleil"])[0]
     note = (" " + req["note"].rstrip(".") + ".") if req.get("note") else ""
     if req.get("scene"):
@@ -3864,14 +3972,15 @@ def krea_prompt(req, cfg):
         kinds = sorted({p["t"] for p in req["scene"] if p["t"] in names})
         note += " The simple grey and green volumes are placeholders: replace " + "; ".join(names[k] for k in kinds) + ", keeping exactly their position and size in the image."
     extra = (" " + k["extra"].rstrip(".") + ".") if k.get("extra") else ""
+    mats = krea_materials(cfg, refs)
     if req["mode"] == "photo":
         return (f"This is a real photograph into which a 3D model of a planned house has been inserted. Make the house look as if it had truly been "
                 f"photographed there: same light, sun direction, shadows, white balance, depth of field, sharpness and grain as the rest of the photo; "
-                f"add realistic contact shadows and ground transitions, slight weathering. The house: {desc}. {keep} "
+                f"add realistic contact shadows and ground transitions, slight weathering. {strict} The house, left to right: {desc}.{mats} "
                 f"Keep every other part of the photograph unchanged (street, neighbouring buildings, sky, trees, cars). {amb}.{extra}{note}")
     ground = "" if cfg.get("site") else " Replace the plain ground with a well-kept lawn, a simple paved path to the entrance and low planting; quiet residential street context."
-    return (f"Photorealistic architectural photograph of this house, professional real-estate photography, natural colours, sharp details. "
-            f"The house: {desc}. {keep} {amb}.{ground}{extra}{note}")
+    return (f"Photorealistic edit of this exact 3D architectural render. {strict} Only turn it into a real photograph with real materials. "
+            f"Left to right: {desc}.{mats} {amb}.{ground}{extra}{note}")
 
 def cmd_krea(a):
     """Prépare une demande de rendu Krea venue de la visionneuse : beauty.json (caméra, soleil réel ou d'ambiance, cadre, fond
@@ -3888,6 +3997,7 @@ def cmd_krea(a):
     for q in reqs:
         if not q["note"] and mg: q["note"] = mg.group(1).strip()
     vglb = dict(x.split("=", 1) for x in (a.variant_glb or []))
+    cfg["_dir"] = os.path.dirname(os.path.abspath(a.config)) if a.config else "."
     geo = cfg.get("geo"); res = []
     for q in reqs:
         d = os.path.join(a.out, (re.sub(r"[^\w-]+", "_", q["name"]) or q["id"]) + (f"_v{q['version']}" if q.get("version") else "")); os.makedirs(d, exist_ok=True)
@@ -3897,7 +4007,11 @@ def cmd_krea(a):
         B = {"qualite": q["qualite"], "cameras": [{"name": "base", "pos": q["pos"], "target": q["target"], "lens": q["lens"], **({"exact": True} if q["mode"] == "photo" else {})}],
              "size": f"{W}x{H}"}
         if q["mode"] == "photo": B["transparent"] = True
+        if q["type"] == "krea": B["masks"] = True   # aplats par matériau, pour le contrôle après Krea
         if q.get("scene"): B["proxies"] = q["scene"]
+        vcfg = _krea_cfg(cfg, q.get("version")); vcfg["_dir"] = cfg["_dir"]
+        refs = [{"image": f["echantillon"], "materiau": n, "role": f.get("role") or n.replace("_", " ").lower()}
+                for n, f in _fiches(vcfg, cfg["_dir"]).items() if f.get("echantillon") and (vcfg.get("materials", {}).get(n, {}) or {}).get("krea_ref", True)][:3]
         if q["soleil"] not in ("", "ambiance") and geo:
             B["geo"] = geo; B["sun_time"] = q["soleil"]
             az, el, _ = sun_in_model(geo, q["soleil"])
@@ -3914,7 +4028,10 @@ def cmd_krea(a):
         r = {"demande": q, "dossier": d, "beauty": bj,
              "blender": f"python3 plan3d.py blender --glb {glb} --beauty {bj} --render {base} --samples {smp}",
              "image_base": os.path.splitext(base)[0] + "_base" + (".png" if q["mode"] == "photo" else ".jpg"),
-             **({"prompt": krea_prompt(q, cfg), "modele_conseille": "Nano Banana Pro (édition d'image, sans « style transfer »)"} if q["type"] == "krea" else {"krea": "non : rendu Blender seul"}),
+             **({"prompt": krea_prompt(q, vcfg, refs), "references": refs,
+                 "modele_conseille": "Nano Banana 2 (google/nano-banana-2, ~59 unités ; aperçu du coût avec preflight). Nano Banana Pro (~111) seulement si la fidélité ne suffit pas ; jamais Lite ni Kontext (ils déplacent ou inventent des éléments)",
+                 "controle": f"python3 plan3d.py krea-check --krea {os.path.join(d, 'krea.jpg')} --base {os.path.splitext(base)[0]}_base{'.png' if q['mode'] == 'photo' else '.jpg'} --config {a.config or 'config.json'}" + (f" --version '{q['version']}'" if q.get("version") else "") + f" --out {os.path.join(d, 'controle')}"}
+                if q["type"] == "krea" else {"krea": "non : rendu Blender seul"}),
              "galerie": [{"kind": "blender", "file": "<image_base>", "cam": q["id"], "camName": q["name"], "version": q.get("version"), "title": q["ambiance"] if q["type"] == "krea" else "rendu"}]
                         + ([{"kind": "krea", "file": os.path.join(d, "krea.jpg"), "cam": q["id"], "camName": q["name"], "version": q.get("version"), "title": q["ambiance"]}] if q["type"] == "krea" else []),
              "renders_entry": {"file": os.path.join(d, "krea.jpg"), "title": q["ambiance"].capitalize(),
@@ -3927,6 +4044,241 @@ def cmd_krea(a):
     json.dump(res, open(os.path.join(a.out, "demandes.json"), "w"), indent=1, ensure_ascii=False)
     print(json.dumps(res, indent=1, ensure_ascii=False))
 
+
+# ----------------------------------------------------------------- contrôle et correction d'un rendu Krea (krea-check / krea-fix)
+for _k, _v in {"1013": (227, 217, 198), "1015": (230, 210, 181), "3004": (107, 28, 35), "3005": (89, 25, 31), "5010": (13, 79, 139), "6005": (17, 66, 50),
+       "6009": (39, 53, 42), "7001": (138, 149, 151), "7004": (150, 153, 146), "7012": (87, 93, 94), "7015": (81, 84, 92), "7016": (56, 62, 66),
+       "7021": (46, 50, 52), "7022": (75, 74, 68), "7024": (71, 74, 81), "7030": (146, 142, 133), "7035": (197, 199, 196), "7037": (122, 123, 122),
+       "7039": (108, 105, 97), "7040": (157, 161, 165), "8014": (74, 53, 38), "8017": (68, 47, 41), "8019": (61, 54, 53), "9001": (233, 224, 210),
+       "9005": (10, 10, 13), "9006": (161, 161, 160), "9007": (135, 133, 129), "9010": (241, 236, 225), "9016": (241, 241, 234), "9011": (28, 30, 32)}.items():   # teintes complémentaires (la table principale est plus haut)
+    RAL.setdefault(_k, _v)
+KREA_SUN = 1.25   # un échantillon fabricant (éclairage neutre) paraît environ 1,25 fois plus clair au soleil dans un rendu
+
+def _lab(rgb):
+    import numpy as np
+    c = np.asarray(rgb, float) / 255; c = np.where(c > 0.04045, ((c + 0.055) / 1.055) ** 2.4, c / 12.92)
+    M = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]])
+    xyz = c @ M.T / np.array([0.95047, 1.0, 1.08883]); f = np.where(xyz > 0.008856, np.cbrt(xyz), 7.787 * xyz + 16 / 116)
+    return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])], -1)
+
+def _unlab(lab):
+    import numpy as np
+    L, A, B_ = lab[..., 0], lab[..., 1], lab[..., 2]; fy = (L + 16) / 116; fx = fy + A / 500; fz = fy - B_ / 200
+    f = np.stack([fx, fy, fz], -1); xyz = np.where(f > 0.2069, f ** 3, (f - 16 / 116) / 7.787) * np.array([0.95047, 1.0, 1.08883])
+    Mi = np.array([[3.2406, -1.5372, -0.4986], [-0.9689, 1.8758, 0.0415], [0.0557, -0.2040, 1.0570]]); c = np.clip(xyz @ Mi.T, 0, 1)
+    return np.clip(np.where(c > 0.0031308, 1.055 * c ** (1 / 2.4) - 0.055, 12.92 * c) * 255, 0, 255)
+
+def _mat_family(name):
+    return re.sub(r"(_var\d+|\.\d{3})$", "", name)
+
+def _krea_cfg(cfg, version):
+    """Config de la version demandée (« B — Equitone NU154 » → variants["B"])."""
+    if not version: return cfg
+    k = str(version).split("—")[0].split(" - ")[0].strip()
+    vs = cfg.get("variants", {})
+    return deep_merge(cfg, vs[k]) if k in vs else cfg
+
+def _sample_stats(path, fiche=None):
+    """Couleur et dispersion d'un échantillon fabricant (médiane RGB, moyenne et écart-type Lab), bords exclus."""
+    import numpy as np
+    from PIL import Image
+    im = Image.open(path).convert("RGB"); w, h = im.size; im = im.crop((int(w * .08), int(h * .08), int(w * .92), int(h * .92)))
+    im.thumbnail((600, 600)); a = np.asarray(im).reshape(-1, 3).astype(float); lab = _lab(a)
+    return {"rgb": [int(round(x)) for x in np.median(a, 0)], "lab_mean": lab.mean(0).tolist(), "lab_std": lab.std(0).tolist()}
+
+def _fiches(cfg, base_dir):
+    """Fiches matériaux de la config : fabricant, référence, lien, teinte décrite, échantillon, couleur de référence."""
+    out = {}
+    for n, m in (cfg.get("materials") or {}).items():
+        if not isinstance(m, dict): continue
+        f = {k: m[k] for k in ("fabricant", "reference", "url", "teinte", "ral", "role", "type") if m.get(k)}
+        ech = m.get("echantillon") or (m.get("texture_file") if m.get("fabricant") or m.get("reference") else None)
+        if ech:
+            p = ech if os.path.isabs(ech) else os.path.join(base_dir, ech)
+            if os.path.exists(p): f["echantillon"] = p; f.update({k: v for k, v in _sample_stats(p).items() if k != "rgb" or not m.get("rgb")})
+        if m.get("rgb"): f["rgb"] = list(m["rgb"])
+        elif m.get("ral") and str(m["ral"]) in RAL: f["rgb"] = list(RAL[str(m["ral"])])
+        elif "rgb" not in f and m.get("color"): f["rgb"] = list(m["color"])[:3]; f["approx"] = True
+        if f: out[n] = f
+    return out
+
+def _align(base, krea):
+    """Recale la base Blender sur l'image Krea (Krea recadre et rééchantillonne : 1264 × 848 pour 1280 × 800).
+    Affine par ECC sur les contours, en essayant étirement / largeur / hauteur. Renvoie (matrice 2×3 krea→base, score) :
+    à utiliser avec cv2.WARP_INVERSE_MAP pour amener une image de la base dans le repère Krea."""
+    import numpy as np, cv2
+    Hk, Wk = krea.shape[:2]; Hb, Wb = base.shape[:2]; s = 640 / Wk
+    def edges(im, size):
+        g = cv2.cvtColor(cv2.resize(im, size, interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2GRAY).astype(np.float32)
+        g = cv2.GaussianBlur(g, (0, 0), 1.2); e = cv2.magnitude(cv2.Sobel(g, cv2.CV_32F, 1, 0), cv2.Sobel(g, cv2.CV_32F, 0, 1))
+        return cv2.GaussianBlur(e / (e.max() + 1e-6), (0, 0), 2.0)
+    sk = (int(Wk * s), int(Hk * s)); ek = edges(krea, sk); eb = edges(base, (int(Wb * s), int(Hb * s)))
+    best = (None, -1)
+    for kind in ("stretch", "width", "height"):
+        if kind == "stretch": M0 = np.array([[Wb / Wk, 0, 0], [0, Hb / Hk, 0]], np.float32)
+        else:   # krea → base : même échelle sur les deux axes, centré
+            k = Wb / Wk if kind == "width" else Hb / Hk
+            M0 = np.array([[k, 0, (Wb - Wk * k) / 2], [0, k, (Hb - Hk * k) / 2]], np.float32)
+        M = M0.copy(); M[:, 2] *= s   # même rapport dans l'espace réduit (les deux images réduites du même facteur)
+        try:
+            cc, M = cv2.findTransformECC(ek, eb, M, cv2.MOTION_AFFINE, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 200, 1e-5), None, 5)
+        except cv2.error: continue
+        if cc > best[1]: M2 = M.copy(); M2[:, 2] /= s; best = (M2, float(cc))
+    if best[0] is None: return np.array([[Wb / Wk, 0, 0], [0, Hb / Hk, 0]], np.float32), 0.0
+    return best
+
+def _zones(masks_png, masks_json, M, size):
+    """Masques par famille de matériau, dans le repère de l'image Krea. Les joints rejoignent le mur qui les entoure."""
+    import numpy as np, cv2
+    from PIL import Image
+    mk = np.asarray(Image.open(masks_png).convert("RGB")).astype(int); pal = json.load(open(masks_json))["materials"]
+    fam = {}
+    for n, c in pal.items():
+        m = (np.abs(mk - np.array(c)).sum(2) < 6)
+        if m.sum() < 30: continue
+        fam.setdefault(_mat_family(n), np.zeros(m.shape, bool)).__ior__(m)
+    joints = [k for k in fam if re.match(r"(?i)joint", k)]
+    for j in joints:   # chaque pixel de joint va au mur voisin le plus présent
+        jm = fam.pop(j); walls = {k: v for k, v in fam.items() if v.sum() > 200}
+        if not walls: fam[j] = jm; continue
+        dil = {k: cv2.dilate(v.astype(np.uint8), np.ones((9, 9), np.uint8)) for k, v in walls.items()}
+        ks = list(dil); st = np.stack([dil[k] for k in ks]); arg = st.argmax(0); has = st.max(0) > 0
+        for i, k in enumerate(ks): fam[k] |= jm & has & (arg == i)
+    W, H = size; out = {}
+    for k, m in fam.items():
+        w = cv2.warpAffine(m.astype(np.uint8) * 255, M, (W, H), flags=cv2.INTER_NEAREST | cv2.WARP_INVERSE_MAP)
+        out[k] = w > 127
+    return out
+
+def _lit_median(img, m):
+    import numpy as np
+    px = img[m]
+    if len(px) < 50: return None
+    L = px.mean(1); sel = px[L >= np.percentile(L, 50)]   # partie éclairée : le soleil, pas les ombres
+    return np.median(sel, 0)
+
+def cmd_krea_check(a):
+    """Contrôle d'un rendu Krea : recalage sur la base Blender, couleur mesurée de chaque matériau comparée à sa fiche
+    (échantillon fabricant, RAL) ou, à défaut, à la base Blender (dérive du voisinage, des toits…), planche de contrôle."""
+    import numpy as np, cv2
+    from PIL import Image, ImageDraw, ImageFont
+    cfg = _krea_cfg(json.load(open(a.config)) if a.config else {}, a.version); bdir = os.path.dirname(os.path.abspath(a.config)) if a.config else "."
+    krea = np.asarray(Image.open(a.krea).convert("RGB")); base = np.asarray(Image.open(a.base).convert("RGB"))
+    root = os.path.splitext(a.base)[0]; mpng = a.masks or root + "_masks.png"; mjson = os.path.splitext(mpng)[0] + ".json"
+    if not os.path.exists(mpng): sys.exit(f"masques introuvables : {mpng} (relance la commande Blender de la demande : elle les produit)")
+    M, score = _align(base, krea); Hk, Wk = krea.shape[:2]
+    zones = _zones(mpng, mjson, M, (Wk, Hk)); fiches = _fiches(cfg, bdir)
+    base_w = cv2.warpAffine(base, M, (Wk, Hk), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+    lim = {"ok": a.seuil, "attention": a.seuil * 2}
+    rows = []; ignore = set((cfg.get("krea", {}) or {}).get("controle_ignore", [])) | {"Vitrage", "Pelouse", "Ciel"}
+    for k, m in sorted(zones.items(), key=lambda kv: -kv[1].sum()):
+        area = m.sum() / m.size
+        if area < 0.002 or k in ignore: continue
+        er = cv2.erode(m.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+        mes = _lit_median(krea, er if er.sum() > 80 else m)
+        if mes is None: continue
+        f = fiches.get(k, {})
+        if f.get("rgb") and not f.get("approx"):
+            ref = np.clip(np.array(f["rgb"], float) * (1.0 if f.get("ral") else KREA_SUN), 0, 255); src = "fiche" if not f.get("ral") else "RAL " + str(f["ral"])
+        else:
+            ref = _lit_median(base_w, er if er.sum() > 80 else m); src = "base Blender"
+            if ref is None: continue
+        l1, l2 = _lab(mes), _lab(ref)
+        dE = float(np.sqrt(((l1[0] - l2[0]) * 0.5) ** 2 + (l1[1] - l2[1]) ** 2 + (l1[2] - l2[2]) ** 2))   # clarté pondérée 0,5 : l'exposition de Krea varie
+        tol = 1.6 if src == "base Blender" else 1.0   # sans fiche : tolérance plus large (Blender n'est pas la réalité)
+        etat = "ok" if dE <= lim["ok"] * tol else "attention" if dE <= lim["attention"] * tol else "faux"
+        rows.append({"materiau": k, "nom": " ".join(x for x in (f.get("fabricant"), f.get("reference")) if x) or k, "reference": src,
+                     "attendu": [int(x) for x in ref], "mesure": [int(x) for x in mes], "ecart": round(dE, 1), "etat": etat,
+                     "surface_pct": round(100 * area, 1), **({"url": f["url"]} if f.get("url") else {})})
+    geo = "ok" if score >= 0.55 else "attention" if score >= 0.35 else "faux"
+    visuel = (cfg.get("krea", {}) or {}).get("controle_visuel") or [
+        "baies : nombre, position, partitions identiques à la base", "portes : vantail plein ou vitré, poignées / tirants comme la référence",
+        "vitrages restés transparents", "muret, clôture, boîtes aux lettres présents et du bon matériau",
+        "toits et façades des voisins : mêmes teintes que la base", "rien d'ajouté ni de supprimé (lucarnes, cheminées, fenêtres)", "cadrage : pas de recadrage gênant"]
+    res = {"krea": a.krea, "base": a.base, "version": a.version, "alignement": {"score": round(score, 3), "etat": geo, "matrice": np.round(M, 4).tolist()},
+           "materiaux": rows, "a_verifier_visuellement": visuel,
+           "resume": ("✅" if all(r["etat"] == "ok" for r in rows) and geo == "ok" else "⚠️") + " " +
+                     ", ".join(f"{r['materiau']} {'✅' if r['etat'] == 'ok' else '⚠️' if r['etat'] == 'attention' else '❌'}" for r in rows[:8])}
+    os.makedirs(a.out, exist_ok=True); json.dump(res, open(os.path.join(a.out, "controle.json"), "w"), indent=1, ensure_ascii=False)
+    # planche : base recalée | Krea avec contours des écarts | pastilles attendu / mesuré
+    sc_ = 900 / Wk; tw, th = 900, int(Hk * sc_)
+    kimg = Image.fromarray(krea).resize((tw, th)); bimg = Image.fromarray(base_w).resize((tw, th)); dr = ImageDraw.Draw(kimg)
+    for r in rows:
+        if r["etat"] == "ok": continue
+        m = cv2.resize(zones[r["materiau"]].astype(np.uint8), (tw, th), interpolation=cv2.INTER_NEAREST)
+        cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        for c in cs:
+            if len(c) > 2: dr.line([tuple(p[0]) for p in c] + [tuple(c[0][0])], fill=(255, 60, 40) if r["etat"] == "faux" else (255, 190, 0), width=3)
+    try: fnt = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 15); fb = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 16)
+    except Exception: fnt = fb = ImageFont.load_default()
+    rh = 34; pl = Image.new("RGB", (tw * 2 + 30, th + 60 + rh * max(1, len(rows)) + 20), (246, 244, 240)); d = ImageDraw.Draw(pl)
+    pl.paste(bimg, (10, 40)); pl.paste(kimg, (tw + 20, 40))
+    d.text((12, 12), "Base Blender (recalée)", font=fb, fill=(30, 30, 30)); d.text((tw + 22, 12), f"Krea — recalage {score:.2f} ({geo})", font=fb, fill=(30, 30, 30))
+    y = th + 56
+    for r in rows:
+        ic = {"ok": (60, 140, 70), "attention": (220, 150, 0), "faux": (210, 50, 40)}[r["etat"]]
+        d.rectangle((12, y + 4, 40, y + 28), fill=tuple(r["attendu"])); d.rectangle((44, y + 4, 72, y + 28), fill=tuple(r["mesure"]))
+        d.ellipse((82, y + 8, 98, y + 24), fill=ic)
+        d.text((108, y + 7), f"{r['materiau']}  ·  {r['nom'] if r['nom'] != r['materiau'] else ''}  attendu ({r['reference']}) / mesuré — écart {r['ecart']}", font=fnt, fill=(30, 30, 30))
+        y += rh
+    pl.save(os.path.join(a.out, "controle.jpg"), quality=88)
+    res["planche"] = os.path.join(a.out, "controle.jpg"); print(json.dumps(res, indent=1, ensure_ascii=False))
+
+def _bandeau(img, txt):
+    from PIL import ImageDraw, ImageFont
+    d = ImageDraw.Draw(img); W, H = img.size
+    try: f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", max(13, W // 70))
+    except Exception: f = ImageFont.load_default()
+    bb = d.textbbox((0, 0), txt, font=f); h = bb[3] - bb[1] + 14
+    ov = img.crop((0, H - h, W, H)).point(lambda v: int(v * 0.35)); img.paste(ov, (0, H - h)); d.text((12, H - h + 6), txt, font=f, fill=(255, 255, 255))
+    return img
+
+def cmd_krea_fix(a):
+    """Correction locale d'un rendu Krea, sans repasser par Krea : teinte de chaque matériau en écart ramenée à sa fiche
+    (transfert de couleur Lab qui garde le relief, les joints et l'ombre de l'image Krea), menuiseries recolorées en RAL,
+    bandeau d'étiquette. S'appuie sur le controle.json de krea-check (recalage et zones)."""
+    import numpy as np, cv2
+    from PIL import Image
+    ctl = json.load(open(os.path.join(a.controle, "controle.json") if os.path.isdir(a.controle) else a.controle))
+    cfg = _krea_cfg(json.load(open(a.config)) if a.config else {}, ctl.get("version")); bdir = os.path.dirname(os.path.abspath(a.config)) if a.config else "."
+    krea = np.asarray(Image.open(ctl["krea"]).convert("RGB")).astype(float); Hk, Wk = krea.shape[:2]
+    root = os.path.splitext(ctl["base"])[0]; mpng = root + "_masks.png"; M = np.array(ctl["alignement"]["matrice"], np.float32)
+    zones = _zones(mpng, os.path.splitext(mpng)[0] + ".json", M, (Wk, Hk)); fiches = _fiches(cfg, bdir)
+    todo = [x.strip() for x in a.materiaux.split(",")] if a.materiaux else [r["materiau"] for r in ctl["materiaux"] if r["etat"] != "ok" and r["reference"] != "base Blender"]
+    out = krea.copy(); faits = []
+    def soft(m, er=2):
+        m = cv2.erode(m.astype(np.uint8) * 255, np.ones((er * 2 + 1,) * 2, np.uint8)) if er else m.astype(np.uint8) * 255
+        return (cv2.GaussianBlur(m, (0, 0), 1.0).astype(float) / 255)[..., None]
+    for k in todo:
+        if k not in zones: continue
+        f = fiches.get(k, {}); m = zones[k]; row = next((r for r in ctl["materiaux"] if r["materiau"] == k), None)
+        if f.get("rgb") and not f.get("approx"): tgt = np.clip(np.array(f["rgb"], float) * (1.0 if f.get("ral") else KREA_SUN), 0, 255)
+        elif row: tgt = np.array(row["attendu"], float); f = {}   # sans fiche : on revient à la couleur de la base Blender (toit voisin, muret…)
+        else: continue
+        lab = _lab(out[m]); tl = _lab(tgt)
+        lit = lab[:, 0] >= np.percentile(lab[:, 0], 50); mu = lab[lit].mean(0); sd = lab.std(0) + 1e-3
+        ts = np.array(f.get("lab_std") or [sd[0], min(sd[1], 4), min(sd[2], 4)])
+        new = lab.copy()
+        new[:, 0] = lab[:, 0] + (tl[0] - mu[0])                                  # clarté : décalage seul, garde ombres et joints
+        for c in (1, 2): new[:, c] = tl[c] + (lab[:, c] - mu[c]) * min(1.5, ts[c] / sd[c])   # teinte : moyenne et nuances de l'échantillon
+        full = out.copy(); full[m] = _unlab(new); w = soft(m, 1 if f.get("ral") else 2)
+        out = out * (1 - w) + full * w; faits.append({"materiau": k, "vers": [int(x) for x in tgt]})
+    if a.ral:   # variantes de teinte des menuiseries sur la même image Krea (une image Krea par parement suffit)
+        fam = [x.strip() for x in (a.menuiseries or "Menuiseries,Chassis").split(",")]
+        m = np.zeros((Hk, Wk), bool)
+        for k in fam:
+            if k in zones: m |= zones[k]
+        c = np.array(RAL.get(str(a.ral)) or sys.exit(f"RAL inconnu : {a.ral} (connus : {', '.join(sorted(RAL))})"), float)
+        px = out[m]; L = px.mean(1, keepdims=True); Lr = np.median(L[L[:, 0] >= np.percentile(L, 50)])
+        ref = np.array(RAL.get(str(a.ral_rendu or "7039")), float).mean() if a.ral_rendu else Lr
+        full = out.copy(); full[m] = np.clip(c * (L / max(ref, 1)), 0, 255); w = soft(m, 1)
+        out = out * (1 - w) + full * w; faits.append({"menuiseries": f"RAL {a.ral}"})
+    img = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+    if a.bandeau: img = _bandeau(img, a.bandeau)
+    img.save(a.out, quality=92)
+    side = Image.new("RGB", (Wk * 2 + 10, Hk), (255, 255, 255)); side.paste(Image.fromarray(krea.astype(np.uint8)), (0, 0)); side.paste(img, (Wk + 10, 0))
+    side.thumbnail((1800, 900)); sp_ = os.path.splitext(a.out)[0] + "_avant_apres.jpg"; side.save(sp_, quality=85)
+    print(json.dumps({"image": a.out, "avant_apres": sp_, "corrections": faits}, indent=1, ensure_ascii=False))
 
 # ----------------------------------------------------------------- calage d'une caméra sur une photo (fait par Claude)
 def _cal_axes(yaw, pit):
@@ -4248,6 +4600,14 @@ def main():
     p.add_argument("--out", default="krea"); p.add_argument("--samples", type=int, default=96)
     p.add_argument("--variant-glb", action="append", help="maquette d'une version : B=sortie/version_B/_phase_toit.glb (répétable)")
     p.add_argument("--composite", help="rendu transparent (PNG) à incruster"); p.add_argument("--photo", help="photo d'origine pour --composite")
+    p = sp.add_parser("krea-check", help="contrôle d'un rendu Krea : recalage, teinte de chaque matériau comparée à sa fiche, planche")
+    p.add_argument("--krea", required=True); p.add_argument("--base", required=True, help="image de base Blender (…_base.jpg)"); p.add_argument("--masks")
+    p.add_argument("--config"); p.add_argument("--version"); p.add_argument("--seuil", type=float, default=9.0); p.add_argument("--out", default="controle")
+    p = sp.add_parser("krea-fix", help="correction locale d'un rendu Krea : teintes des matériaux, menuiseries en RAL, bandeau")
+    p.add_argument("--controle", required=True, help="dossier ou controle.json de krea-check"); p.add_argument("--config"); p.add_argument("--out", default="krea_corrige.jpg")
+    p.add_argument("--materiaux", help="matériaux à corriger (par défaut : ceux en écart à leur fiche ; un matériau sans fiche revient à la couleur de la base)"); p.add_argument("--ral", help="recolorer les menuiseries dans ce RAL")
+    p.add_argument("--ral-rendu", help="RAL des menuiseries dans le rendu (pour garder la clarté relative)"); p.add_argument("--menuiseries", help="familles de matériaux à recolorer (défaut Menuiseries,Chassis ; ajouter Portes si elles sont dans la même teinte)")
+    p.add_argument("--bandeau", help="texte du bandeau en bas de l'image")
     p = sp.add_parser("calage", help="caler une caméra sur une photo : grille, reperes, resoudre")
     p.add_argument("mode", choices=["grille", "reperes", "resoudre"]); p.add_argument("--photo"); p.add_argument("--glb"); p.add_argument("--out", default="calage")
     p.add_argument("--reperes", help="reperes.json (pour resoudre avec des id)"); p.add_argument("--paires", help='paires.json : [{"id": 3, "px": [812, 455]}, {"xyz": [x, y, z], "px": [...]}]')
@@ -4259,7 +4619,7 @@ def main():
     p.add_argument("--images", nargs="+", required=True); p.add_argument("--legendes", nargs="*"); p.add_argument("--titre"); p.add_argument("--sous-titre")
     p.add_argument("--format", choices=["A3", "A4", "A4P"], default="A3"); p.add_argument("--config"); p.add_argument("--date"); p.add_argument("--out", default="planche.pdf")
     a = ap.parse_args()
-    {"inspect": cmd_inspect, "pdf2dxf": cmd_pdf2dxf, "build": cmd_build, "blender": cmd_blender, "viewer": cmd_viewer, "cams": cmd_cams, "krea": cmd_krea, "calage": cmd_calage, "atelier": cmd_atelier, "planche": cmd_planche, "pack": cmd_pack, "unpack": cmd_unpack}[a.cmd](a)
+    {"inspect": cmd_inspect, "pdf2dxf": cmd_pdf2dxf, "build": cmd_build, "blender": cmd_blender, "viewer": cmd_viewer, "cams": cmd_cams, "krea": cmd_krea, "calage": cmd_calage, "krea-check": cmd_krea_check, "krea-fix": cmd_krea_fix, "atelier": cmd_atelier, "planche": cmd_planche, "pack": cmd_pack, "unpack": cmd_unpack}[a.cmd](a)
 
 if __name__ == "__main__":
     main()
