@@ -3633,7 +3633,10 @@ ATELIER_BOOT = """<style>
         const im = g.docs.map(d => d.data()).find(x => x && x.asset && x.kind !== "pdf"); if (im) { const th = b.querySelector(".th"); th.style.backgroundImage = "url('/_blob/" + im.asset + "')"; th.firstChild.textContent = ""; }
         const dm = await db.collection("projets/" + p.id + "/demandes").where("statut", "in", ["envoyee", "en_cours"]).get();
         if (dm.size) { const t = b.querySelector(".tag"); t.hidden = false; t.textContent = "⏳ " + dm.size + " en cours"; } } catch (e) {} })(); }
-  try { let f1 = true; db.collection("projets").onSnapshot(() => { if (f1) { f1 = false; return; } if (document.getElementById("home") && !$h("np") && document.visibilityState === "visible") location.reload(); }, () => {}); } catch (e) {}
+  // accueil en direct : ne recharge que si la liste a vraiment changé (un instantané peut arriver plusieurs fois)
+  const homeSig = L => JSON.stringify(L.map(p => [p.id, p.date || "", p.phase || "", (p.scripts || []).length, p.discussion || ""]).sort((x, y) => x[0] < y[0] ? -1 : 1)), sig0 = homeSig(P);
+  try { db.collection("projets").onSnapshot(snap => { const L = snap.docs.filter(d => d.exists).map(d => Object.assign({id: d.id}, d.data()));
+      if (homeSig(L) !== sig0 && document.getElementById("home") && document.visibilityState === "visible") location.reload(); }, () => {}); } catch (e) {}
   // nouveau projet : tout part de la discussion (plans, photos, adresse), Claude crée la carte ici
   const nb = document.createElement("div"); nb.className = "card new info"; nb.innerHTML = "<span>＋</span><b>Nouveau projet</b><small>Ouvrez une discussion dans le Projet « Atelier 3D », joignez plans et photos, et écrivez « nouveau projet », avec le nom et l'adresse. La carte apparaîtra ici.</small>"; C.appendChild(nb);
 
