@@ -6,19 +6,25 @@ Tous les projets vivent dans **un seul artifact, « Atelier 3D »**, qui s'ouvre
 
 La page ne charge que le projet ouvert (ses fichiers, environ 1 à 10 Mo) : la liste des autres ne pèse que quelques lignes, l'Atelier ne s'alourdit pas avec le nombre de projets. Allocation : 1 Go et 5 000 fichiers par artifact (`list_assets` → `usage`).
 
-## Ajouter ou mettre à jour un projet
+## Ajouter ou mettre à jour un projet (publication en une étape)
 
-1. `python3 plan3d.py viewer --glb … [--variant B=…] --sheets … --questions … --config config.json --photos photos.json --title "Projet — phase" --out vis` (comme une visionneuse normale, sans `--atelier`).
-2. `upload_asset` sur l'Atelier de `vis/sheets.js`, `questions.js`, `model.js`, chaque `model_X.js`, `extras.js` (pas `variants.js`). Écris `map.json` : `{"sheets.js": "<opaque_id>", …}`.
-3. `python3 plan3d.py atelier --vis vis --map map.json` → `vis/variants_atelier.js` (les versions pointent vers leurs fichiers) : `upload_asset` sous le nom `variants.js`, ajoute son id dans `map.json` sous `"variants.js"`.
-4. `python3 plan3d.py atelier --vis vis --map map.json --id <id-court> --nom "Maison Dupont" --titre "Maison Dupont — toiture" --phase toiture` → l'opération à passer telle quelle à `db_write` (`set projets/<id>`). Un projet existant : lis d'abord `projets/<id>` (`db_get`) pour son `ifVersion`.
-5. Rien à republier : l'utilisateur rouvre l'Atelier (ou change de projet) et voit la nouvelle version.
+1. `python3 plan3d.py viewer --glb … [--variant B=…] --sheets … --questions … --config config.json --photos photos.json --title "Projet — phase" --out vis` (sans `--atelier`).
+2. `python3 plan3d.py publier --vis vis` → réunit planches, questions, versions, maquette et extras dans `vis/projet.js` et liste les fichiers à envoyer (`projet.js` + chaque `model_X.js`).
+3. **Un seul** `upload_asset` sur l'Atelier avec ces fichiers, en gardant leurs noms.
+4. `python3 plan3d.py publier --vis vis --ids '{"projet.js": "<id>", "model_B.js": "<id>"}' --id <id-court> --nom "Maison Dupont" --titre "Maison Dupont — toiture" --phase toiture --discussion <adresse de cette discussion>` → l'opération à passer telle quelle à `db_write` (`merge projets/<id>` ; projet existant : `ifVersion` lu avec `db_get`).
+5. Rien à republier : **la page ouverte le voit en direct** (bandeau « 🔄 Nouvelle version — phase … · Afficher » ; rechargement automatique quand l'utilisateur revient sur l'appli). L'accueil se met aussi à jour seul.
 
-Les anciens fichiers d'une version précédente restent stockés ; supprime-les seulement si l'allocation se remplit, et seulement sur sa demande.
+Ancienne méthode (`atelier --map`, un fichier par morceau) : toujours lue par l'appli, mais ne l'utilise plus.
+
+## Une discussion par projet
+
+Chaque projet a **sa** discussion claude.ai : l'utilisateur y revient toujours, les fichiers de travail y restent d'un message à l'autre (pas de réimport). Enregistre l'adresse de la discussion en cours dans `projets/<id>.discussion` (`--discussion` de `publier`, ou `db_write merge`) dès que l'utilisateur dit « c'est la discussion de … » ou à la première publication dans une discussion dédiée. L'appli montre alors 💬 sur la carte du projet, « Ouvrir la discussion du projet » dans Notes, et après chaque envoi « Envoyé — ouvrir la discussion ». Le message envoyé depuis l'Atelier arrive en commentaire : quand il écrit « vas-y » dans la discussion, lis les commentaires (`read_comments`) et traite-les.
+
+Les notes en attente ont chacune un ✕ (dans Notes et dans la fenêtre d'envoi) pour les retirer avant l'envoi ; « Tout retirer » demande un second appui. Une caméra retirée reste enregistrée, elle ne part simplement pas.
 
 ## Données d'un projet
 
-- `projets/<id>` : `nom, titre, phase, date, scripts` (ids des fichiers dans l'ordre de chargement), `fichiers`.
+- `projets/<id>` : `nom, titre, phase, date, scripts` (ids des fichiers dans l'ordre de chargement), `fichiers` (nom → id, sert aussi à charger les versions `model_X.js`), `discussion` (adresse https de la discussion du projet).
 - `projets/<id>/cameras/<camId>` : les caméras (même forme que dans `docs/rendus.md` §10).
 - `projets/<id>/galerie/<imgId>` : la galerie (même forme, les images téléversées sur l'Atelier).
 - `projets/<id>/modifs/<modId>` : les modifications demandées (onglet « Modifs ») : `{n, texte, statut: afaire|faite|validee|question, note, at: [x,y,z] | plan: {sheet, x, y}, version, source: {de, date, objet}}`.

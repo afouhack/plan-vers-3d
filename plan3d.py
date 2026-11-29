@@ -2305,7 +2305,9 @@ body.client #fabNote,body.split #fabNote{display:none}body.galon #fabNote,body.g
 .lst .it .tx{flex:1;min-width:0}.lst .it .tx b{display:block;font-size:14px}.lst .it .tx small{display:block;font-size:12px;opacity:.7;overflow:hidden;text-overflow:ellipsis}
 .lst .it img{width:64px;height:40px;object-fit:cover;border-radius:6px;flex:none}.st{font:700 11px system-ui;padding:3px 8px;border-radius:9px;white-space:nowrap}
 .st.envoyee{background:#e8eef8;color:#2a4f8f}.st.en_cours{background:#fdf0d5;color:#8a5a00}.st.faite{background:#e3f1df;color:#2f6b27}.st.probleme{background:#f9e1dc;color:#9b2c1c}
-#ntList .it{cursor:pointer}.hint{position:fixed;z-index:4;font:600 10.5px system-ui;color:var(--ink);opacity:.75;right:10px;width:44px;text-align:center;pointer-events:none}
+#ntList .it,#sList .it{cursor:pointer;display:flex;align-items:center;gap:8px}#ntList .tx,#sList .tx{flex:1;min-width:0}#ntList .tx b,#ntList .tx small,#sList .tx b,#sList .tx small{display:block}#ntList .tx small,#sList .tx small{font-size:12px;opacity:.7}#sList{display:flex;flex-direction:column;gap:6px;max-height:40vh;overflow:auto;margin-bottom:8px}#sList .it{padding:8px 10px;border:1px solid var(--line);border-radius:12px}
+.it .rm{flex:none;min-width:40px;min-height:40px;border-radius:50%;border:1px solid var(--line);background:transparent;color:inherit;font:600 16px system-ui;cursor:pointer}
+a.chatBtn{display:flex;align-items:center;justify-content:center;min-height:44px;margin-top:8px;border-radius:12px;border:1px solid var(--line);color:inherit;text-decoration:none;font:600 14px system-ui;flex:1}a.chatBtn.pri{background:var(--note);border-color:var(--note);color:#fff;margin-top:0}.hint{position:fixed;z-index:4;font:600 10.5px system-ui;color:var(--ink);opacity:.75;right:10px;width:44px;text-align:center;pointer-events:none}
 .sw{display:flex;flex-wrap:wrap;gap:6px}.sw button{width:auto!important;min-height:38px!important;padding:0 10px 0 6px!important;display:flex;align-items:center;gap:6px;font-size:12.5px!important;border-radius:19px!important}
 .sw i{width:24px;height:24px;border-radius:50%;border:1px solid rgba(0,0,0,.2);flex:none}#mMat{max-height:50vh}
 .dimL{position:fixed;z-index:4;transform:translate(-50%,-50%);font:700 12px system-ui;color:#1b2127;background:rgba(255,255,255,.92);border:1px solid #c94a2e;border-radius:6px;padding:1px 6px;pointer-events:none;white-space:nowrap}
@@ -2430,7 +2432,8 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
 <div class="sheet" id="mNotes" role="dialog"><h2 style="font-size:14px;opacity:1">Notes pour Claude</h2>
   <div class="grid2"><button id="ntAdd" class="pri">📍 Commenter un endroit</button><button id="ntQ">❓ Ses questions <span id="ntQn"></span></button></div>
   <h2 style="margin-top:10px" id="ntH">Vos notes pas encore envoyées</h2><div id="ntList"></div>
-  <div class="row"><button id="ntSend" class="pri">Envoyer à Claude</button></div></div>
+  <div class="row"><button id="ntSend" class="pri">Envoyer à Claude</button><button id="ntClear" hidden>Tout retirer</button></div>
+  <a id="ntChat" class="chatBtn" target="_blank" rel="noopener" hidden>💬 Ouvrir la discussion du projet</a></div>
 
 <div class="sheet" id="mMod" role="dialog"><h2 style="font-size:14px;opacity:1">✉️ Modifications demandées</h2>
   <div class="small" id="mdEmpty">Aucune modification pour l'instant. Quand un client ou un bureau d'études vous écrit, transmettez-moi le mail : je le découpe en modifications à suivre ici.</div>
@@ -2461,8 +2464,10 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
 <div class="sheet" id="mProj" role="dialog"><h2 style="font-size:14px;opacity:1">Projets de l'Atelier</h2><div class="row" style="margin-bottom:8px"><button id="pjHome">🏠 Accueil de l'Atelier</button></div><div id="pjList"></div>
   <div class="small">Un nouveau projet ? Envoie-moi ses plans dans une conversation : je l'ajoute ici.</div></div>
 
-<div class="sheet" id="mSend" role="dialog"><h2>Envoyer à Claude</h2><p id="sX"></p>
-  <div class="row"><button id="sOk" class="pri">Tout envoyer</button><button id="sCancel">Annuler</button></div></div>
+<div class="sheet" id="mSend" role="dialog"><h2>Envoyer à Claude</h2><p id="sX"></p><div id="sList"></div>
+  <div class="row" id="sRow"><button id="sOk" class="pri">Tout envoyer</button><button id="sCancel">Annuler</button></div>
+  <div id="sDone" hidden><p>Envoyé. Ouvrez la discussion du projet et écrivez « vas-y » : je traite tout et la maquette se mettra à jour ici.</p>
+  <div class="row"><a id="sChat" class="chatBtn pri" target="_blank" rel="noopener">💬 Ouvrir la discussion</a><button id="sDoneX">Fermer</button></div></div></div>
 
 <div id="camStrip" role="toolbar" aria-label="Caméras de rendu"></div>
 <div id="camBar" hidden>
@@ -2652,8 +2657,20 @@ function noteLine(n, i){ if (n.cam) return (i + 1) + ". " + (n.ver ? "[version "
   const loc = n.at ? "pt:" + n.at.map(v => (+v).toFixed(2)).join(",") + (n.obj ? "|" + n.obj : "")
     : "plan:" + n.plan.sheet + ":" + n.plan.x.toFixed(2) + "," + n.plan.y.toFixed(2) + " (" + (SH[n.plan.sheet] || {}).name + ")";
   return (i + 1) + ". " + (n.ver ? "[version " + n.ver + "] " : "") + (n.q ? "[réponse question " + n.q + "] " : "") + "[" + loc + "] " + (n.where ? n.where + " — " : "") + n.text; }
-$("bSend").onclick = () => { const pc = pendingCams().length; $("sX").textContent = notes.length + " commentaire(s)" + (pc ? " et " + pc + " caméra(s)" : "") + " seront envoyés à Claude en un seul message : il les traitera ensemble et répondra dans le fil."; openSheet($("mSend")); };
-$("sCancel").onclick = () => closeSheets();
+// liste des éléments en attente, avec ✕ pour retirer ce qu'on ne veut pas envoyer
+function pendingList(L, onEdit){ L.innerHTML = "";
+  const row = (label, sub, onRm, onClick) => { const it = document.createElement("div"), tx = document.createElement("div"), b = document.createElement("b"), sm = document.createElement("small"), x = document.createElement("button");
+    it.className = "it"; tx.className = "tx"; b.textContent = label; sm.textContent = sub || ""; tx.append(b, sm); x.className = "rm"; x.textContent = "✕"; x.setAttribute("aria-label", "Retirer de l'envoi");
+    x.onclick = e => { e.stopPropagation(); onRm(); }; if (onClick) tx.onclick = onClick; it.append(tx, x); L.appendChild(it); };
+  notes.forEach((n, i) => row((i + 1) + ". " + (n.text || "(vide)"), n.where || "", () => { notes.splice(i, 1); saveNotes(); refreshPending(); toast("Note retirée."); }, onEdit ? () => onEdit(i) : null));
+  pendingCams().forEach(c => row("📷 " + (c.name || "Caméra"), "caméra de rendu (elle reste enregistrée)", () => { c.sent = true; saveCams(c); refreshPending(); toast("Caméra retirée de l'envoi."); })); }
+function refreshPending(){ const n = notes.length + pendingCams().length;
+  if ($("mNotes").classList.contains("open") && typeof notesSheet === "function") notesSheet();
+  if ($("mSend").classList.contains("open")) { if (!n) { closeSheets(); return; } sendSummary(); pendingList($("sList")); } }
+function sendSummary(){ const pc = pendingCams().length; $("sX").textContent = notes.length + " commentaire(s)" + (pc ? " et " + pc + " caméra(s)" : "") + " partiront en un seul message. Touchez ✕ pour retirer ce que vous ne voulez pas envoyer."; }
+function chatLink(a){ const u = (window.PROJET || {}).discussion; if (u) a.href = u; else a.removeAttribute("href"); a.hidden = !u; return !!u; }
+$("bSend").onclick = () => { sendSummary(); pendingList($("sList")); $("sRow").hidden = false; $("sDone").hidden = true; $("sList").hidden = false; openSheet($("mSend")); };
+$("sCancel").onclick = () => closeSheets(); $("sDoneX").onclick = () => closeSheets();
 $("sOk").onclick = async () => {
   if (!CM || !CM.sendToClaude) { toast("L'envoi n'est pas disponible ici : ouvrez la page sur claude.ai."); return; }
   try { const can = await CM.canSendToClaude(); if (can !== "available") { toast(can === "no_session" ? "Aucune conversation Claude ne peut recevoir l'envoi pour l'instant." : "L'envoi à Claude n'est pas disponible dans cette vue."); return; } } catch (e) {}
@@ -2662,7 +2679,9 @@ $("sOk").onclick = async () => {
   lines.forEach(l0 => { const l = l0 + "\n"; if (new Blob([cur + l]).size > 3900) { chunks.push(cur); cur = "(suite)\n"; } cur += l; }); chunks.push(cur);
   try { const anchor = await CM.anchorFor($("title"));
     for (const c of chunks) await CM.sendToClaude({anchor, text: ctxT(c)});
-    notes = []; saveNotes(); pcs.forEach(c => c.sent = true); saveCams(pcs); closeSheets(); toast("Envoyé à Claude. Sa réponse arrivera dans le fil de commentaires.");
+    notes = []; saveNotes(); pcs.forEach(c => c.sent = true); saveCams(pcs);
+    if (chatLink($("sChat"))) { $("sRow").hidden = true; $("sList").hidden = true; $("sX").textContent = ""; $("sDone").hidden = false; }
+    else { closeSheets(); toast("Envoyé à Claude. Sa réponse arrivera dans le fil de commentaires."); }
   } catch (e) { toast(e && e.code === "consent_required" ? "Autorisez la page à commenter, puis réessayez." : "L'envoi a échoué (" + (e && e.code || "erreur") + "). Vos commentaires sont gardés."); } };
 
 // ---------- questions de Claude
@@ -2739,8 +2758,9 @@ loadModel(window.MODEL_B64);
       if (!v.file) { loadModel(window.MODEL_B64); return; }
       if (window.MODEL_B64_V && window.MODEL_B64_V[v.name]) { loadModel(window.MODEL_B64_V[v.name]); return; }
       toast("Chargement de la version " + v.name + "…");
-      fetch(v.file).then(r => { if (!r.ok) throw 0; return r.text(); }).then(t => { const sc_ = document.createElement("script"); sc_.textContent = t; document.head.appendChild(sc_); loadModel(window.MODEL_B64_V[v.name]); })
-        .catch(() => { const sc_ = document.createElement("script"); sc_.src = v.file; sc_.onload = () => loadModel(window.MODEL_B64_V[v.name]); sc_.onerror = () => toast("La version " + v.name + " n'a pas pu être chargée."); document.head.appendChild(sc_); }); }; });
+      const vf = (window.ATELIER_FICHIERS || {})[v.file] ? "/_blob/" + window.ATELIER_FICHIERS[v.file] : v.file;
+      fetch(vf).then(r => { if (!r.ok) throw 0; return r.text(); }).then(t => { const sc_ = document.createElement("script"); sc_.textContent = t; document.head.appendChild(sc_); loadModel(window.MODEL_B64_V[v.name]); })
+        .catch(() => { const sc_ = document.createElement("script"); sc_.src = vf; sc_.onload = () => loadModel(window.MODEL_B64_V[v.name]); sc_.onerror = () => toast("La version " + v.name + " n'a pas pu être chargée."); document.head.appendChild(sc_); }); }; });
   $("title").textContent = TITLE0 + " — version " + curVersion; })();
 controls.addEventListener("change", () => { dirty = true; });
 
@@ -3175,15 +3195,18 @@ if (CLIENT) document.body.classList.remove("atelier");
 function notesSheet(){ const L = $("ntList"); L.innerHTML = ""; const qn = (window.QUESTIONS || []).filter(q => !q.done).length;
   $("ntQn").textContent = qn ? "(" + qn + ")" : ""; $("ntQ").disabled = !(window.QUESTIONS || []).length;
   const pc = pendingCams(); $("ntH").textContent = notes.length || pc.length ? "Vos notes pas encore envoyées" : "Aucune note en attente";
-  notes.forEach((n, i) => { const it = document.createElement("div"), tx = document.createElement("div"), b = document.createElement("b"), sm = document.createElement("small");
-    it.className = "it"; tx.className = "tx"; b.textContent = (i + 1) + ". " + (n.text || "(vide)"); sm.textContent = n.where || ""; tx.append(b, sm); it.appendChild(tx);
-    it.onclick = () => { closeSheets(); if (typeof editNote === "function") editNote(i); }; L.appendChild(it); });
-  pc.forEach(c => { const it = document.createElement("div"); it.className = "it"; it.innerHTML = '<div class="tx"><b></b><small>caméra de rendu</small></div>'; it.querySelector("b").textContent = "📷 " + (c.name || "Caméra"); L.appendChild(it); });
+  pendingList(L, i => { closeSheets(); if (typeof editNote === "function") editNote(i); });
+  $("ntClear").hidden = (notes.length + pc.length) < 2; chatLink($("ntChat"));
   $("ntSend").disabled = !(notes.length + pc.length); $("ntSend").textContent = notes.length + pc.length ? "Envoyer à Claude (" + (notes.length + pc.length) + ")" : "Envoyer à Claude"; }
 $("bNotes").onclick = () => { if ($("mNotes").classList.contains("open")) { closeSheets(); return; } if (noteMode) { $("bNote").click(); } notesSheet(); openSheet($("mNotes")); };
 $("ntAdd").onclick = () => { closeSheets(); if (!noteMode) $("bNote").click(); syncTb(); };
 $("ntQ").onclick = () => { closeSheets(); $("bQ").click(); };
 $("ntSend").onclick = () => { closeSheets(); $("bSend").click(); };
+$("ntClear").onclick = () => { const n = notes.length + pendingCams().length; if (!confirmTwice($("ntClear"))) return;
+  notes = []; saveNotes(); pendingCams().forEach(c => c.sent = true); saveCams(cams); notesSheet(); toast(n + " élément(s) retiré(s) de l'envoi."); };
+// pas de boîte de dialogue du navigateur : un second appui confirme
+function confirmTwice(b){ if (b.dataset.arm) { delete b.dataset.arm; b.textContent = "Tout retirer"; return true; }
+  b.dataset.arm = "1"; b.textContent = "Retirer tout ? Touchez encore"; setTimeout(() => { if (b.dataset.arm) { delete b.dataset.arm; b.textContent = "Tout retirer"; } }, 3000); return false; }
 $("fabSend").onclick = () => $("bSend").click();
 $("fabNote").onclick = () => { closeSheets(); if (typeof galClose === "function") galClose(); $("bNote").click(); };
 function fabNoteSync(){ const on = typeof noteMode !== "undefined" && noteMode; $("fabNote").classList.toggle("on", on); $("fabNoteT").textContent = on ? "Touchez l'endroit… (annuler)" : "Commenter"; }
@@ -3548,6 +3571,7 @@ ATELIER_BOOT = """<style>
 #np .plans{font-size:13px;margin-top:8px;padding:8px 10px;border-radius:10px;background:light-dark(#fdf6e7,#2c2618)}
 #np .row{display:flex;gap:8px;margin-top:14px}#np .row .pri{background:#2d6cdf;border-color:#2d6cdf;color:#fff}
 #np .msg{font-size:13.5px;margin-top:10px}
+.card{position:relative}.card a.chat{position:absolute;right:8px;top:8px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:20px;box-shadow:0 2px 8px rgba(0,0,0,.2)}
 </style>
 <div id="home"><div class="in"><h1>Atelier 3D</h1><div class="sub" id="hSub">Chargement…</div><div class="cards" id="hCards"></div><div id="npBox"></div></div></div>
 <script>
@@ -3569,7 +3593,8 @@ ATELIER_BOOT = """<style>
 
   async function openProject(pj){
     if (!pj.scripts || !pj.scripts.length) { msg("« " + (pj.nom || pj.id) + " » est en préparation : j'attends ses plans pour monter la maquette."); return false; }
-    window.PROJET = {id: pj.id, nom: pj.nom || pj.id};
+    window.PROJET = {id: pj.id, nom: pj.nom || pj.id, discussion: /^https:\\/\\//.test(pj.discussion || "") ? pj.discussion : ""};
+    window.ATELIER_FICHIERS = pj.fichiers || {};
     document.title = (pj.titre || pj.nom || "Projet") + " — Atelier 3D"; document.getElementById("title").textContent = pj.titre || pj.nom || "Projet";
     try { for (const [i, a] of pj.scripts.entries()) { msg("Ouverture de « " + (pj.nom || pj.id) + " »… " + (i + 1) + "/" + pj.scripts.length);
         const r = await fetch(/[\\/.]/.test(a) ? a : "/_blob/" + a); if (!r.ok) throw new Error(a); runJS(await r.text()); } }
@@ -3577,7 +3602,20 @@ ATELIER_BOOT = """<style>
     if (!window.MODEL_B64) { msg("La maquette de ce projet n'est pas encore là."); return false; }
     runJS(document.getElementById("app").textContent); document.getElementById("home").remove(); return true; }
 
-  if (id) { const pj = P.find(p => p.id === id); if (pj) { $h("hCards").innerHTML = ""; if (await openProject(pj)) return; }
+  // ---- mise à jour en direct : quand Claude publie une nouvelle phase, la page le voit
+  function liveProject(pj){ let first = true, waiting = false;
+    const sig = d => JSON.stringify([d.date || "", d.scripts || [], d.phase || ""]), base = sig(pj);
+    const reloadNow = () => { try { sessionStorage.setItem("atelier:recharge", "1"); } catch (e) {} location.reload(); };
+    const busy = () => !!document.querySelector(".sheet.open") || (typeof noteMode !== "undefined" && noteMode);
+    addEventListener("visibilitychange", () => { if (waiting && document.visibilityState === "visible" && !busy()) reloadNow(); });
+    try { db.doc("projets/" + pj.id).onSnapshot(s => { if (!s.exists) return; const d = s.data(); if (first && sig(d) === base) { first = false; return; } first = false;
+      if (sig(d) === base || !d.scripts || !d.scripts.length) return; waiting = true;
+      if (document.visibilityState !== "visible") return;
+      let b = document.getElementById("liveBar"); if (!b) { b = document.createElement("button"); b.id = "liveBar"; b.onclick = reloadNow;
+        b.style.cssText = "position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 58px);transform:translateX(-50%);z-index:60;padding:10px 16px;border-radius:999px;border:0;background:#2d6cdf;color:#fff;font:600 14px system-ui;box-shadow:0 4px 18px rgba(0,0,0,.25)";
+        document.body.appendChild(b); }
+      b.textContent = "🔄 Nouvelle version" + (d.phase ? " — " + d.phase : "") + " · Afficher"; }, () => {}); } catch (e) {} }
+  if (id) { const pj = P.find(p => p.id === id); if (pj) { $h("hCards").innerHTML = ""; if (await openProject(pj)) { liveProject(pj); return; } }
     else if (window.CLIENT_MODE) { msg("Ce projet n'existe plus."); return; } }
   if (window.CLIENT_MODE) return;
 
@@ -3589,10 +3627,13 @@ ATELIER_BOOT = """<style>
     b.innerHTML = '<div class="th">🏠' + (prep ? '<span class="tag prep">en préparation</span>' : '<span class="tag" hidden></span>') + '</div><div class="bd"><b>' + esc(p.nom || p.id) + '</b><small>' +
       esc([p.phase ? "phase " + p.phase : null, p.date ? new Date(p.date).toLocaleDateString("fr-BE") : null].filter(Boolean).join(" · ")) + '</small></div>';
     b.onclick = () => { location.hash = p.id; }; C.appendChild(b);
+    if (/^https:\\/\\//.test(p.discussion || "")) { const a = document.createElement("a"); a.href = p.discussion; a.target = "_blank"; a.rel = "noopener"; a.className = "chat"; a.textContent = "💬";
+      a.title = "Ouvrir la discussion du projet"; a.onclick = e => e.stopPropagation(); b.appendChild(a); }
     (async () => { try { const g = await db.collection("projets/" + p.id + "/galerie").orderBy("date", "desc").limit(6).get();
         const im = g.docs.map(d => d.data()).find(x => x && x.asset && x.kind !== "pdf"); if (im) { const th = b.querySelector(".th"); th.style.backgroundImage = "url('/_blob/" + im.asset + "')"; th.firstChild.textContent = ""; }
         const dm = await db.collection("projets/" + p.id + "/demandes").where("statut", "in", ["envoyee", "en_cours"]).get();
         if (dm.size) { const t = b.querySelector(".tag"); t.hidden = false; t.textContent = "⏳ " + dm.size + " en cours"; } } catch (e) {} })(); }
+  try { let f1 = true; db.collection("projets").onSnapshot(() => { if (f1) { f1 = false; return; } if (document.getElementById("home") && !$h("np") && document.visibilityState === "visible") location.reload(); }, () => {}); } catch (e) {}
   const nb = document.createElement("button"); nb.className = "card new"; nb.innerHTML = "<span>＋</span>Nouveau projet"; nb.onclick = newProject; C.appendChild(nb);
 
   // ---- nouveau projet
@@ -3666,6 +3707,36 @@ def cmd_atelier(a):
            "fichiers": m}
     print(json.dumps({"db_write": {"op": "set", "path": f"projets/{a.id}", "data": doc},
                       "note": "les caméras et la galerie du projet vont dans projets/<id>/cameras et projets/<id>/galerie"}, ensure_ascii=False, indent=1))
+
+def cmd_publier(a):
+    """Atelier 3D en une étape.
+    1. publier --vis vis → vis/projet.js (planches, questions, versions, maquette, extras réunis) + la liste des fichiers à téléverser ;
+    2. upload_asset de ces fichiers en UN appel (noms : projet.js, model_B.js…) ;
+    3. publier --vis vis --ids '<{"projet.js": "<id>", …}>' --id … --nom … --phase … [--discussion URL] → l'opération db_write (merge)."""
+    order = ["sheets.js", "questions.js", "variants.js", "model.js", "extras.js"]
+    bundle = os.path.join(a.vis, "projet.js"); models = sorted(f for f in os.listdir(a.vis) if f.startswith("model_") and f.endswith(".js"))
+    if not a.ids:
+        with open(bundle, "w") as out:
+            for f in order:
+                fp = os.path.join(a.vis, f)
+                if os.path.exists(fp): out.write(open(fp).read().rstrip().rstrip(";") + ";\n")
+        files = [bundle] + [os.path.join(a.vis, f) for f in models]
+        print(json.dumps({"etape": "upload_asset de ces fichiers en un seul appel (garde les noms), puis relance avec --ids",
+                          "fichiers": [{"name": os.path.basename(f), "path": os.path.abspath(f), "mo": round(os.path.getsize(f) / 1e6, 2)} for f in files]}, ensure_ascii=False, indent=1)); return
+    ids = json.loads(open(a.ids).read() if os.path.exists(a.ids) else a.ids)
+    if isinstance(ids, list): ids = {x.get("name"): x.get("opaque_id") or x.get("id") for x in ids}
+    if "projet.js" not in ids: sys.exit("--ids doit contenir l'id de projet.js")
+    miss = [m_ for m_ in models if m_ not in ids]
+    if miss: sys.exit("ids manquants pour : " + ", ".join(miss))
+    from datetime import datetime
+    data = {"titre": a.titre or a.nom, "phase": a.phase or "", "date": datetime.now().strftime("%Y-%m-%dT%H:%M"),
+            "scripts": [ids["projet.js"]], "fichiers": {k: v for k, v in ids.items() if k}}
+    if a.nom: data["nom"] = a.nom
+    if a.discussion:
+        if not a.discussion.startswith("https://"): sys.exit("--discussion doit être une adresse https://")
+        data["discussion"] = a.discussion
+    print(json.dumps({"db_write": {"op": "merge", "path": f"projets/{a.id}", "data": data},
+                      "note": "projet existant : ifVersion depuis db_get projets/<id>. La page ouverte voit la nouvelle version tout de suite."}, ensure_ascii=False, indent=1))
 
 def slim_glb(data):
     """Allège le GLB pour la visionneuse (téléphone) : sans normales (ombrage à facettes recalculé par la visionneuse,
@@ -4255,11 +4326,14 @@ def main():
     p.add_argument("--lens", type=float, help="focale connue (équivalent largeur 36 mm)"); p.add_argument("--name", default="photo"); p.add_argument("--photo-index", type=int)
     p = sp.add_parser("atelier", help="Atelier 3D : préparer la fiche d'un projet (fichiers téléversés → projets/<id>)")
     p.add_argument("--vis", required=True); p.add_argument("--map", required=True); p.add_argument("--id"); p.add_argument("--nom"); p.add_argument("--titre"); p.add_argument("--phase")
+    p = sp.add_parser("publier", help="Atelier 3D en une étape : un fichier projet.js, un téléversement, une écriture")
+    p.add_argument("--vis", required=True); p.add_argument("--ids", help='résultat de upload_asset : {"projet.js": "<id>", "model_B.js": "<id>"} (JSON ou fichier)')
+    p.add_argument("--id"); p.add_argument("--nom"); p.add_argument("--titre"); p.add_argument("--phase"); p.add_argument("--discussion", help="adresse de la discussion du projet (bouton 💬)")
     p = sp.add_parser("planche", help="planche de présentation PDF (A3/A4) avec cartouche")
     p.add_argument("--images", nargs="+", required=True); p.add_argument("--legendes", nargs="*"); p.add_argument("--titre"); p.add_argument("--sous-titre")
     p.add_argument("--format", choices=["A3", "A4", "A4P"], default="A3"); p.add_argument("--config"); p.add_argument("--date"); p.add_argument("--out", default="planche.pdf")
     a = ap.parse_args()
-    {"inspect": cmd_inspect, "pdf2dxf": cmd_pdf2dxf, "build": cmd_build, "blender": cmd_blender, "viewer": cmd_viewer, "cams": cmd_cams, "krea": cmd_krea, "calage": cmd_calage, "atelier": cmd_atelier, "planche": cmd_planche, "pack": cmd_pack, "unpack": cmd_unpack}[a.cmd](a)
+    {"inspect": cmd_inspect, "pdf2dxf": cmd_pdf2dxf, "build": cmd_build, "blender": cmd_blender, "viewer": cmd_viewer, "cams": cmd_cams, "krea": cmd_krea, "calage": cmd_calage, "atelier": cmd_atelier, "publier": cmd_publier, "planche": cmd_planche, "pack": cmd_pack, "unpack": cmd_unpack}[a.cmd](a)
 
 if __name__ == "__main__":
     main()

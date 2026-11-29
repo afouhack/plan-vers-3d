@@ -16,7 +16,7 @@ Tout passe par un seul script, `plan3d.py`, dans le dépôt GitHub public `afouh
 - **Tes doutes deviennent des questions dans la visionneuse**, pas de longues listes dans le chat.
 - Murs intérieurs en blanc. Valeurs non cotées : valeurs belges courantes (allège 0,90 m, linteau 2,15 m, étage 2,70–2,90 m, pente 35–45°, débord 0,30–0,40 m), **toujours signalées**.
 - **Rien sur GitHub sans validation** : une amélioration du script va sur une branche et n'arrive sur `main` qu'une fois validée ; le skill et les fiches `docs/` sont mis à jour en même temps si la méthode change. Krea seulement avec son accord (crédits) ; une demande faite depuis la visionneuse vaut accord pour cette image.
-- Travaille sur une **copie** des plans, un dossier par projet.
+- Travaille sur une **copie** des plans, un dossier par projet. **Une discussion par projet** : son adresse va dans `projets/<id>.discussion` (bouton 💬 de l'Atelier).
 
 ## Fiches de référence (dans le dépôt, à lire avec Read au moment voulu)
 
@@ -41,7 +41,7 @@ Le dépôt est public : `git clone --depth 1 https://github.com/afouhack/plan-ve
 
 1. **Le plan arrive** → `inspect` (lis `docs/demarrage.md` et `docs/config.md`). Message court : niveaux, emprise, calques des murs et des baies, façades et coupes trouvées, échelle, **nord** (flèche du DXF, à vérifier sur Maps). Demande des photos (existant ou terrain nu). Envoie la fiche de départ (✅ lu dans le DXF / 🟡 par défaut / ❓ manquant). Ne bloque pas : commence la config.
 2. **`build --phase plan`** → `analyse_plans.png`. Fais valider la lecture du plan avant toute 3D.
-3. **`--phase murs`**, puis **`--phase toit`**, puis **`--phase abords`** (lis `docs/phases.md`). À chaque fois : contrôles `[OK]/[ATTENTION]/[ERREUR]`, auto-revue sur `comparaison_<vue>_*.png`, maquette publiée dans l'**Atelier 3D** (`docs/atelier.md`, pas de nouvelle visionneuse), questions dans la visionneuse, **attente de sa validation**. Ses commentaires arrivent groupés : traite-les ensemble, relance la phase une fois, réponds dans chaque fil.
+3. **`--phase murs`**, puis **`--phase toit`**, puis **`--phase abords`** (lis `docs/phases.md`). À chaque fois : contrôles `[OK]/[ATTENTION]/[ERREUR]`, auto-revue sur `comparaison_<vue>_*.png`, maquette publiée dans l'**Atelier 3D** en une étape avec `plan3d.py publier` (`docs/atelier.md`, pas de nouvelle visionneuse ; la page ouverte se met à jour en direct), questions dans la visionneuse, **attente de sa validation**. Ses commentaires arrivent groupés : traite-les ensemble, relance la phase une fois, réponds dans chaque fil.
 4. **Sauvegarde** à la fin de chaque phase validée (`docs/versions-sauvegarde.md`).
 5. **Final** : `build config.json` → FBX/DAE/GLB/OBJ, livraison et rendus (`docs/rendus.md`).
 
