@@ -2331,7 +2331,11 @@ body.client #fabNote,body.split #fabNote{display:none}body.galon #fabNote,body.g
 #pdfBar select{font:inherit;min-height:38px;border-radius:10px;border:1px solid var(--line);background:inherit;color:inherit}#pdfBar button.pri{background:var(--note);border-color:var(--note);color:#fff}
 #galBody figure.sel{outline:3px solid var(--note);outline-offset:-3px}#galBody figure .ck{position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font:700 15px/26px system-ui;text-align:center}
 #galBody figure.sel .ck{background:var(--note)}
-#galSub{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line)}#galSub .chips{flex:1;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+#galSub{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+#galSub .seg{display:flex;border:1px solid var(--line);border-radius:20px;overflow:hidden}#gal #galSub .seg button{border:0;border-radius:0;min-height:36px;background:transparent}#gal #galSub .seg button+button{border-left:1px solid var(--line)}
+#gal #galSub .seg button.on{background:var(--acc);color:#fff;box-shadow:none!important}
+#galSub select{font:600 13px system-ui;min-height:38px;border-radius:20px;border:1px solid var(--line);background:light-dark(#fff,#20262d);color:var(--ink);padding:0 10px;max-width:46vw}
+#galSub .gz{display:flex;align-items:center;gap:4px;font-size:14px}#galSub .gz input{width:110px}#galT{flex:1;min-width:0;text-align:right;font-size:12.5px;opacity:.7;white-space:nowrap;overflow:hidden}#galPdf{margin-left:auto}@media(max-width:600px){#galT{display:none}}
 #demN:not(:empty){margin-left:6px;background:var(--note);color:#fff;border-radius:9px;padding:0 6px;font-size:11px}
 .lst{display:flex;flex-direction:column;gap:8px}.lst .it{display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:12px;background:light-dark(#fff,#1d2329)}
 .lst .it .tx{flex:1;min-width:0}.lst .it .tx b{display:block;font-size:14px}.lst .it .tx small{display:block;font-size:12px;opacity:.7;overflow:hidden;text-overflow:ellipsis}
@@ -2353,11 +2357,14 @@ body.client #fabNote,body.split #fabNote{display:none}body.galon #fabNote,body.g
 #gal button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 #galBody{flex:1;overflow-y:auto;padding:10px 10px calc(20px + env(safe-area-inset-bottom))}
 #galBody h3{display:flex;align-items:center;gap:8px;font-size:14px;margin:14px 2px 8px}#galBody h3 span{flex:1}
-#galBody .gg{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
-#galBody figure{margin:0;border-radius:10px;overflow:hidden;background:#0002;position:relative;cursor:pointer}
+#galBody .gg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--gz,200px),100%),1fr));gap:10px}
+#galBody figure{margin:0;border-radius:10px;overflow:hidden;background:light-dark(#fff,#1d2329);border:1px solid var(--line);position:relative;cursor:pointer;display:flex;flex-direction:column}
+#galBody figure:hover{border-color:var(--acc)}#galBody h3{position:sticky;top:-10px;z-index:1;background:var(--bg,light-dark(#f4f5f6,#14171b));padding:6px 0}
 #galBody figure img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover}
-#galBody figcaption{position:absolute;left:6px;bottom:6px;right:6px;font:600 11.5px system-ui;color:#fff;display:flex;gap:4px;flex-wrap:wrap}
-#galBody figcaption i{font-style:normal;background:rgba(0,0,0,.6);padding:2px 7px;border-radius:9px}#galBody figcaption i.k{background:#b8452c}
+#galBody figcaption{padding:6px 8px 8px;font:12.5px/1.35 system-ui;color:var(--ink)}
+#galBody figcaption b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600}
+#galBody figcaption .m{display:flex;gap:5px;align-items:center;margin-top:4px;flex-wrap:wrap;font-size:11.5px;opacity:.85}
+#galBody figcaption i{font-style:normal;background:light-dark(#e9edf0,#2a323a);padding:1px 7px;border-radius:9px;font-weight:600}#galBody figcaption i.k{background:#b8452c;color:#fff}
 #galBody .empty{padding:40px 16px;text-align:center;opacity:.75;font-size:14px;line-height:1.5}
 #lb{position:fixed;inset:0;z-index:35;background:#000;display:flex;flex-direction:column;touch-action:pan-y}
 #lbStage{flex:1;position:relative;overflow:hidden}#lbStage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
@@ -2526,7 +2533,10 @@ body.atelier #title{cursor:pointer}body.atelier #title::after{content:" ▾";opa
 <button id="fabSend" hidden aria-label="Envoyer à Claude"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/></svg><span>Envoyer</span><b id="fabN">0</b></button>
 <div id="gal" hidden role="dialog" aria-label="Galerie des rendus">
   <header><b>Rendus</b><div class="chips" id="galTabs"><button data-t="img" class="on">Images</button><button data-t="cam">Caméras</button><button data-t="dem">Demandes<span id="demN"></span></button></div><button id="galX" aria-label="Fermer">✕</button></header>
-  <div id="galSub"><b id="galT">Galerie</b><div class="chips" id="galF"></div><button id="galPdf">📄 Planche</button></div>
+  <div id="galSub"><div class="seg" id="galK" role="group" aria-label="Type d'image"><button data-k="tout">Tout</button><button data-k="krea">Krea</button><button data-k="blender">Blender</button></div>
+    <select id="galV" aria-label="Version"></select><select id="galG" aria-label="Regrouper"><option value="cam">Par caméra</option><option value="ver">Par version</option></select>
+    <label class="gz" title="Taille des images (Ctrl + molette)">🔍<input type="range" id="galZ" min="110" max="600" step="10" aria-label="Taille des images"></label>
+    <span id="galT"></span><button id="galPdf">📄 Planche</button></div>
   <div id="pdfBar" hidden><span id="pdfN">0 image</span><select id="pdfFmt" aria-label="Format"><option value="A3">A3 paysage</option><option value="A4">A4 paysage</option><option value="A4P">A4 portrait</option></select><button id="pdfGo" class="pri">Demander la planche</button><button id="pdfX">Annuler</button></div>
   <div id="galBody"></div><div style="padding:8px 10px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bar)"><button id="galBatch" style="width:100%;border-radius:12px;background:var(--note);border-color:var(--note);color:#fff">🎬 Demander des rendus (plusieurs caméras et versions)</button></div></div>
 <div id="lb" hidden role="dialog" aria-label="Image">
@@ -3077,7 +3087,13 @@ var GALDB = [];
 
 // ---------- galerie : rendus Blender et Krea, rangés par caméra
 const KIND = {blender: "Blender", krea: "Krea", photo: "Photo", lumion: "Lumion", pdf: "Planche PDF", vue: "Vue 3D"};
-var GAL = [], galF = "tout", lbList = [], lbI = 0, lbCmpOn = false;
+var GAL = [], galF = "tout", galVer = "", galGrp = "cam", lbList = [], lbI = 0, lbCmpOn = false;
+const vShort = v => String(v || "").split("—")[0].trim();
+(function(){ let z = innerWidth < 600 ? 150 : 230; try { z = +localStorage.getItem("galZ") || z; } catch (e) {} document.documentElement.style.setProperty("--gz", z + "px"); $("galZ").value = z; })();
+$("galZ").oninput = () => { document.documentElement.style.setProperty("--gz", $("galZ").value + "px"); try { localStorage.setItem("galZ", $("galZ").value); } catch (e) {} };
+$("galBody").addEventListener("wheel", e => { if (!e.ctrlKey) return; e.preventDefault(); const z = $("galZ"); z.value = Math.max(+z.min, Math.min(+z.max, +z.value - Math.sign(e.deltaY) * 30)); z.oninput(); }, {passive: false});
+document.querySelectorAll("#galK button").forEach(b => b.onclick = () => { galF = b.dataset.k; galRender(); });
+$("galV").onchange = () => { galVer = $("galV").value; galRender(); }; $("galG").onchange = () => { galGrp = $("galG").value; galRender(); };
 function galSrc(g){ return g.src || (g.asset ? "/_blob/" + g.asset : g.url && /^(https:|\/_blob\/)/.test(g.url) ? g.url : ""); }
 function galThumb(g){ return g.kind === "pdf" ? (g.thumb ? "/_blob/" + g.thumb : "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect width="160" height="100" fill="#e9e4dc"/><text x="80" y="58" font-family="system-ui" font-size="22" font-weight="700" text-anchor="middle" fill="#7a3b2e">PDF</text></svg>')) : galSrc(g); }
 function galSync(){
@@ -3087,20 +3103,26 @@ function galSync(){
 function galCamName(g){ const c = cams.find(x => x.id === g.cam); return (c && c.name) || g.camName || (g.kind === "photo" ? "Photos de référence" : g.kind === "pdf" ? "Planches" : "Sans caméra"); }
 function galRender(){ $("galSub").hidden = galTab !== "img";
   if (galTab !== "img") { const body = $("galBody"); body.innerHTML = ""; (galTab === "cam" ? camsTab : demTab)(body); return; }
-  const vs = [...new Set(GAL.map(g => g.version).filter(Boolean))];
-  const F = [["tout", "Tout"], ["krea", "Krea"], ["blender", "Blender"]].concat(vs.map(v => ["v:" + v, "Version " + v]));
-  $("galF").innerHTML = ""; F.forEach(([k, t]) => { const b = document.createElement("button"); b.textContent = t; b.className = galF === k ? "on" : ""; b.onclick = () => { galF = k; galRender(); }; $("galF").appendChild(b); });
-  const list = GAL.filter(g => galF === "tout" || g.kind === galF || (galF.startsWith("v:") && g.version === galF.slice(2)));
-  $("galT").textContent = "Galerie · " + list.length; const body = $("galBody"); body.innerHTML = "";
+  const vs = [...new Set(GAL.map(g => g.version).filter(Boolean))].sort();
+  document.querySelectorAll("#galK button").forEach(b => b.classList.toggle("on", b.dataset.k === galF));
+  const sv = $("galV"); sv.innerHTML = ""; [["", "Toutes les versions"]].concat(vs.map(v => [v, "Version " + v])).forEach(([k, t]) => { const o = document.createElement("option"); o.value = k; o.textContent = t; sv.appendChild(o); });
+  if (galVer && !vs.includes(galVer)) galVer = ""; sv.value = galVer; sv.hidden = vs.length < 2; $("galG").value = galGrp; $("galG").hidden = vs.length < 2;
+  const list = GAL.filter(g => (galF === "tout" || g.kind === galF) && (!galVer || g.version === galVer));
+  $("galT").textContent = list.length + " image" + (list.length > 1 ? "s" : ""); const body = $("galBody"); body.innerHTML = "";
   if (!list.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = GAL.length ? "Aucune image pour ce filtre." : "Pas encore d'image. Les rendus Blender et Krea que je fais pour ce projet arriveront ici, rangés par caméra."; body.appendChild(e); return; }
-  const groups = {}; list.forEach(g => (groups[g.cam || "_"] = groups[g.cam || "_"] || []).push(g));
-  Object.keys(groups).forEach(k => { const h = document.createElement("h3"), sp = document.createElement("span"); sp.textContent = "📷 " + galCamName(groups[k][0]); h.appendChild(sp);
-    if (cams.some(x => x.id === k)) { const b = document.createElement("button"); b.textContent = "Voir dans la 3D"; b.onclick = () => { galClose(); openCam(k); }; h.appendChild(b); }
+  const byVer = galGrp === "ver" && vs.length > 1, groups = {}; list.forEach(g => { const k = byVer ? (g.version || "—") : (g.cam || "_"); (groups[k] = groups[k] || []).push(g); });
+  Object.keys(groups).sort((a_, b_) => byVer ? a_.localeCompare(b_) : 0).forEach(k => { const h = document.createElement("h3"), sp = document.createElement("span"); sp.textContent = byVer ? "Version " + k : "📷 " + galCamName(groups[k][0]); h.appendChild(sp);
+    if (!byVer && cams.some(x => x.id === k)) { const b = document.createElement("button"); b.textContent = "Voir dans la 3D"; b.onclick = () => { galClose(); openCam(k); }; h.appendChild(b); }
     body.appendChild(h); const gg = document.createElement("div"); gg.className = "gg";
     groups[k].forEach(g => { const f = document.createElement("figure"), im = document.createElement("img"), cap = document.createElement("figcaption");
       im.loading = "lazy"; im.src = galThumb(g); im.alt = (KIND[g.kind] || "Image") + " " + (g.title || "");
-      const i1 = document.createElement("i"); i1.className = g.kind === "krea" ? "k" : ""; i1.textContent = KIND[g.kind] || "Image"; cap.appendChild(i1);
-      [g.title, g.version ? "v. " + g.version : null].filter(Boolean).forEach(t => { const i = document.createElement("i"); i.textContent = t; cap.appendChild(i); });
+      const tt = document.createElement("b"), mt = document.createElement("div"); mt.className = "m"; tt.textContent = g.title || (KIND[g.kind] || "Image");
+      const i1 = document.createElement("i"); i1.className = g.kind === "krea" ? "k" : ""; i1.textContent = KIND[g.kind] || "Image"; mt.appendChild(i1);
+      if (g.version) { const i = document.createElement("i"); i.textContent = "v. " + vShort(g.version); mt.appendChild(i); }
+      if (byVer) { const i = document.createElement("span"); i.textContent = "📷 " + galCamName(g); mt.appendChild(i); }
+      const C = g.controle; if (C && C.materiaux) { const i = document.createElement("span"); const ok = C.materiaux.every(r => r.etat === "ok");
+        i.textContent = C.verdict === "conforme" ? "✅ validé" : C.verdict === "reprendre" ? "↻ à reprendre" : C.verdict === "corrige" ? "🛠 corrigé" : ok ? "✓ contrôlé" : "⚠️ à vérifier"; mt.appendChild(i); }
+      cap.append(tt, mt); f.title = [g.title, g.version ? "Version " + g.version : null, "📷 " + galCamName(g)].filter(Boolean).join("\n");
       f.append(im, cap); if (PDFSEL) { const ck = document.createElement("span"); ck.className = "ck"; ck.textContent = PDFSEL.has(g.id) ? "✓" : ""; f.appendChild(ck); f.classList.toggle("sel", PDFSEL.has(g.id)); }
       f.onclick = () => { if (PDFSEL) { PDFSEL.has(g.id) ? PDFSEL.delete(g.id) : PDFSEL.add(g.id); pdfSync(); galRender(); return; } lbOpen(list, list.indexOf(g)); }; gg.appendChild(f); });
     body.appendChild(gg); }); }
