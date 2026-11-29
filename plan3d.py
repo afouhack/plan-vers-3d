@@ -3515,8 +3515,8 @@ if (CLIENT) { try { localStorage.setItem("atelier:intro-vue", "1"); } catch (e) 
 // ---------- Rendus : Images / Caméras / Demandes (suivi)
 var galTab = "img", DEM = [];
 document.querySelectorAll("#galTabs button").forEach(b => b.onclick = () => { galTab = b.dataset.t; document.querySelectorAll("#galTabs button").forEach(x => x.classList.toggle("on", x === b)); galRender(); });
-function demLabel(st){ return {envoyee: "envoyée", en_cours: "en cours", faite: "faite", probleme: "à revoir"}[st] || st || "envoyée"; }
-function demSync(){ DEM = DEM || []; const n = DEM.filter(d => d.statut !== "faite").length; $("demN").textContent = n || ""; const gb = $("gBadge");
+function demLabel(st){ return {envoyee: "envoyée", en_cours: "en cours", faite: "faite", probleme: "à revoir", annulee: "retirée"}[st] || st || "envoyée"; }
+function demSync(){ DEM = DEM || []; const n = DEM.filter(d => d.statut !== "faite" && d.statut !== "annulee").length; $("demN").textContent = n || ""; const gb = $("gBadge");
   if (n) { gb.hidden = false; gb.textContent = "⏳" + n; } else { gb.hidden = !GAL.length; gb.textContent = GAL.length; } if (!$("gal").hidden && galTab === "dem") galRender(); }
 async function demAdd(o){ const d = Object.assign({date: new Date().toISOString().slice(0, 16), statut: "envoyee"}, o); DEM.unshift(Object.assign({id: "local"}, d)); demSync();
   if (!DB) return; try { await DB.collection(COLP + "demandes").add(d); } catch (e) {} }
@@ -3578,9 +3578,17 @@ function camsTab(body){ const top = document.createElement("div"); top.className
   const tip = document.createElement("div"); tip.className = "empty"; tip.style.padding = "16px 8px"; tip.textContent = "Caler une caméra sur une de vos photos : envoyez-moi la photo dans la conversation, je cale et je vous montre la superposition."; body.appendChild(tip); }
 function demTab(body){ if (!DEM.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "Aucune demande de rendu pour l'instant. Les demandes faites ici (Krea, lot) apparaissent avec leur état : envoyée, en cours, faite."; body.appendChild(e); return; }
   const L = document.createElement("div"); L.className = "lst"; body.appendChild(L);
-  DEM.forEach(d => { const it = document.createElement("div"), tx = document.createElement("div"), b = document.createElement("b"), sm = document.createElement("small"), st = document.createElement("span"); it.className = "it"; tx.className = "tx";
+  DEM.filter(d => d.statut !== "annulee").forEach(d => { const it = document.createElement("div"), tx = document.createElement("div"), b = document.createElement("b"), sm = document.createElement("small"), st = document.createElement("span"); it.className = "it"; tx.className = "tx";
     b.textContent = d.resume || "Demande de rendu"; sm.textContent = new Date(d.date).toLocaleString("fr-BE", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}) + (d.note ? " · " + d.note : "");
-    st.className = "st " + (d.statut || "envoyee"); st.textContent = demLabel(d.statut); tx.append(b, sm); it.append(tx, st); L.appendChild(it); }); }
+    st.className = "st " + (d.statut || "envoyee"); st.textContent = demLabel(d.statut); tx.append(b, sm); it.append(tx, st);
+    if (d.statut !== "faite" && d.id && d.id !== "local" && DB) {   // retirer une demande dont on ne veut plus : un second appui confirme
+      const x = document.createElement("button"); x.className = "rm"; x.textContent = "✕"; x.setAttribute("aria-label", "Retirer cette demande"); x.title = "Retirer cette demande";
+      x.onclick = async e => { e.stopPropagation(); if (!x.dataset.arm) { x.dataset.arm = "1"; x.textContent = "Retirer ?"; x.style.borderRadius = "20px"; x.style.padding = "0 10px";
+          setTimeout(() => { if (x.dataset.arm) { delete x.dataset.arm; x.textContent = "✕"; x.style.borderRadius = ""; x.style.padding = ""; } }, 3000); return; }
+        try { await DB.collection(COLP + "demandes").doc(d.id).update({statut: "annulee", annulee_le: new Date().toISOString().slice(0, 16)}); toast("Demande retirée : je ne la traiterai pas."); }
+        catch (err) { toast("Impossible de retirer la demande pour l'instant."); } };
+      it.appendChild(x); }
+    L.appendChild(it); }); }
 
 // ---------- première ouverture : trois bulles
 const INTRO = [["Tourner, zoomer, se déplacer", "Un doigt fait tourner la maquette, deux doigts zooment et la déplacent. « Vues » propose aussi les façades, le dessus, les coupes et les calques."],
