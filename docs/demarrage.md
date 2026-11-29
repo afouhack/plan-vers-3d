@@ -4,12 +4,13 @@ Fiche du skill plan-vers-3d. À lire au démarrage d'un projet, et quand des pho
 
 ## Où sont les fichiers : Google Drive d'abord
 
-Les fichiers de chaque projet vivent dans le Google Drive de l'utilisateur : `Atelier 3D/<Projet>/` avec `plans/`, `photos/`, `materiaux/`. Il y dépose tout (aussi depuis son téléphone) ; il n'a rien à joindre dans la discussion.
-- Trouver : `search_files` (`title contains '<Projet>'`, puis `'<id du dossier>' in ancestors`).
-- Récupérer : `download_file_content` → le fichier arrive intact sur le disque (`/tmp/claude-tool-results/…bin`, chemin dans la réponse) : copie-le sous son vrai nom dans le dossier de travail du projet. Photos et PDF : pareil.
-- À chaque reprise (« reprends le projet … », espace de travail vidé) : retélécharge depuis le Drive, sans rien demander.
-- L'écriture dans le Drive n'est pas autorisée par le connecteur : exports et rendus partent par l'Atelier et SendUserFile.
-- Fichiers joints dans la discussion : acceptés aussi, mais propose de les ranger dans le Drive pour la prochaine fois.
+Les fichiers de chaque projet vivent dans le Google Drive de l'utilisateur, dossier **`Atelier3D`** (id `1TrnIRGEoOBE8kG-06YO-qr7u8wgjd0tR`) : un sous-dossier par projet avec `plans/`, `photos/`, `materiaux/`, `exports/`, `rendus/`. Il y dépose plans, photos et listes de matériaux (aussi depuis son téléphone) ; il n'a rien à joindre dans la discussion.
+- **Nouveau projet** : crée toi-même le sous-dossier et ses 5 dossiers dans `Atelier3D` (`create_file`, `contentMimeType: application/vnd.google-apps.folder`, `parentId`) — l'écriture marche dans ce dossier (pas à la racine du Drive). S'il a déjà créé le dossier, utilise-le.
+- **Trouver** : `search_files` (`'<id Atelier3D>' in ancestors`, puis `title contains …`).
+- **Récupérer** : `download_file_content` → le fichier arrive intact sur le disque (`/tmp/claude-tool-results/…bin`, chemin dans la réponse) : copie-le sous son vrai nom dans le dossier de travail.
+- **Déposer** exports (FBX, GLB, OBJ, DAE), rendus et planches PDF dans `exports/` et `rendus/` : `create_file` avec `base64Content: "sha256:<sha256 du fichier>:<chemin absolu>"` (référence, jamais le base64 tapé), `contentMimeType` réel, `disableConversionToGoogleType: true`. Les rendus vont aussi dans la galerie de l'Atelier.
+- **Reprise** (« reprends le projet … », espace de travail vidé) : retélécharge depuis le Drive, sans rien demander. Garde aussi `config.json`, `questions.json` et `cameras_rendu.json` dans le dossier du projet à chaque sauvegarde.
+- Fichiers joints dans la discussion : acceptés, puis range-les toi-même dans le Drive.
 
 ## 0. Démarrer un projet : le plan d'abord, les photos ensuite
 
